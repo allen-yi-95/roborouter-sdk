@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add continuous Run alongside Run one turn. Stop after the current turn or let the session reach its limit.
+
 - Show the blocking setting and how to fix it next to disabled Playground run controls.
 
 - Run Dream-1 on the simulated single-arm SO-101 with live overhead and wrist observations, end-effector IK and session cleanup.

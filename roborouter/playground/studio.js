@@ -8,6 +8,8 @@ const labels = {
 };
 let state,
   busy = false,
+  continuous = false,
+  stopping = false,
   timer,
   generation = 0;
 function options(node, entries, current) {
@@ -110,7 +112,8 @@ function controls() {
   byId("file").disabled = busy || byId("example").checked;
   byId("example").disabled = busy;
   byId("stop").hidden = file;
-  byId("stop").disabled = busy || !state.active || !state.turn;
+  byId("stop").textContent = continuous ? (stopping ? "Stopping…" : "Stop") : "End session";
+  byId("stop").disabled = continuous ? stopping : busy || !state.active || !state.turn;
   byId("replay").disabled = busy || file || !state.frames.length;
   byId("camera").disabled = busy || !Object.keys(cameras()).length;
   const credential = state.models[model];
@@ -125,11 +128,13 @@ function controls() {
   const hint = file
     ? "Send a recorded observation to the provider and inspect the returned actions."
     : live
-      ? "One provider request per turn. Actions run in the local simulator."
+      ? "Run continues to turn 12. Each live turn calls the provider."
       : "Preview motion locally without an API key.";
   const reasons = [];
   if (busy) {
-    reasons.push("Waiting for the current request to finish.");
+    reasons.push(continuous
+      ? stopping ? "Finishing the current turn before stopping." : "Running turn " + (state.turn + 1) + " of 12…"
+      : "Waiting for the current request to finish.");
   } else if (!file && !state.active) {
     reasons.push(state.turn >= 12
       ? "All 12 turns are complete. Click Reset to start a new run."
@@ -152,8 +157,13 @@ function controls() {
   }
   byId("compat").textContent = supported ? hint : "";
   byId("run-reason").textContent = reasons.join(" ");
-  byId("run").textContent = busy ? "Working…" : file ? "Predict actions" : "Run one turn";
-  byId("run").disabled = reasons.length > 0;
+  byId("continuous").hidden = file;
+  byId("continuous").disabled = reasons.length > 0 || continuous;
+  byId("continuous").textContent = continuous ? "Running…" : "Run";
+  byId("continuous").title = "Continue from the current turn to the end of this 12-turn session.";
+  byId("run").classList.toggle("primary", file);
+  byId("run").textContent = busy && !continuous ? "Working…" : file ? "Predict actions" : "Run one turn";
+  byId("run").disabled = reasons.length > 0 || continuous;
   document.body.classList.toggle("working", busy);
   const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
   const cli = byId("cli");
@@ -253,12 +263,14 @@ async function request(path, args) {
         .map(([a, b]) => a + " → " + b)
         .join(", ");
     }
+    return true;
   } catch (e) {
     byId("status").textContent = e.message;
     try {
       const res = await fetch("/state");
       if (res.ok) state = await res.json();
     } catch {}
+    return false;
   } finally {
     busy = false;
     render();
@@ -316,10 +328,15 @@ byId("model").onchange = () => {
 for (const id of ["key", "variant", "prompt"]) byId(id).oninput = controls;
 byId("file").onchange = byId("example").onchange = loadObservation;
 byId("stop").onclick = () => {
+  if (continuous) {
+    stopping = true;
+    controls();
+    return;
+  }
   clearKey();
   return request("stop", {});
 };
-byId("run").onclick = async () => {
+function stepArgs() {
   const model = byId("model").value,
     file = byId("input").value === "file";
   const args = {
@@ -331,7 +348,28 @@ byId("run").onclick = async () => {
   if (model !== "script" && override) args.key = override;
   if (model === "poke-aurora" && byId("variant").value)
     args.provider_model = byId("variant").value.trim();
-  await request(file ? "predict" : "step", args);
+  return args;
+}
+byId("run").onclick = () =>
+  request(byId("input").value === "file" ? "predict" : "step", stepArgs());
+byId("continuous").onclick = async () => {
+  if (byId("continuous").disabled || byId("input").value !== "scene") return;
+  continuous = true;
+  stopping = false;
+  const args = stepArgs();
+  try {
+    while (state.active && !stopping) {
+      if (!(await request("step", args))) return;
+    }
+    if (stopping && state.active) {
+      clearKey();
+      await request("stop", {});
+    }
+  } finally {
+    continuous = false;
+    stopping = false;
+    controls();
+  }
 };
 byId("replay").onclick = () => {
   clearInterval(timer);
@@ -344,7 +382,10 @@ byId("replay").onclick = () => {
     byId("view").src = state.frames[i++];
   }, 150);
 };
-addEventListener("pagehide", clearKey);
+addEventListener("pagehide", () => {
+  stopping = true;
+  clearKey();
+});
 fetch("/state")
   .then((r) => r.json())
   .then((data) => {
