@@ -100,7 +100,7 @@ function controls() {
   byId("hardware").disabled = byId("reset").disabled = busy;
   byId("input").disabled = busy || !hw.scene || (locked && state.active);
   byId("model").disabled = busy || locked;
-  const connected = locked && state.active && model === "poke-aurora";
+  const connected = locked && state.active && (model === "poke-aurora" || (model === "dream-1" && state.hardware === "so101"));
   byId("key").disabled = busy || connected;
   byId("prompt").disabled = byId("variant").disabled = busy || locked;
   byId("file").disabled = busy || byId("example").checked;

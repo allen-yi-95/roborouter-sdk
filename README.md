@@ -87,16 +87,16 @@ Select hardware, then choose a model and input. **Simulation** renders local MuJ
 | Hardware | Local simulation | Live simulation model | Observation file |
 | --- | --- | --- | --- |
 | UR5e + Robotiq 2F-85 | Single arm, fruit and dishes | Poke-Aurora (single-arm endpoint) | Poke-Aurora |
-| SO-101 | Single arm, apple and plate | — | — |
+| SO-101 | Single arm, apple and plate | Dream-1 | — |
 | I²RT YAM | Dual arm, apple and plate | Dream-1 | Dream-1 |
 | Franka Research 3 | Seven-axis arm, apple and plate | — | WALL with a matching Franka observation |
 | Dexmal Mirror DOS-W1 | — | — | DM0.5 |
 
-The Dream-1 scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. [Dream Labs](https://dreamlabs.ai/research/dream-1/) also reports SO-101 evaluations. The bundled SO-101 scene supports offline motion. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The Playground’s live Poke controller uses the UR5e scene.
+The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The Playground’s live Poke controller uses the UR5e scene.
 
 Enter the selected provider’s API key in the password field or set its environment variable before launch. Entered keys stay in browser/process memory, and changing models or resetting clears the input. Each live turn and each file prediction uses the selected provider account. For Poke, use the single-arm provider model ID available on your account.
 
-The Playground downloads pinned [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) assets on first use and verifies their SHA-256 hashes. On headless Linux, install Mesa OSMesa and set both `MUJOCO_GL=osmesa` and `PYOPENGL_PLATFORM=osmesa`. To preview the SO-101 locally from the CLI:
+The Playground downloads pinned [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) assets on first use and verifies their SHA-256 hashes. On headless Linux, install Mesa OSMesa and set both `MUJOCO_GL=osmesa` and `PYOPENGL_PLATFORM=osmesa`. To run a live SO-101 grasp with your Dream Labs key, set `DREAM1_API_KEY` and run `roborouter run --hardware so101 --mode dream-1 --turns 12 --prompt "Pick up the red apple."`. To preview offline:
 
 ```sh
 roborouter run --hardware so101 --mode script --layout 1 --turns 1

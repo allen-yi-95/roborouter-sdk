@@ -19,7 +19,7 @@ HARDWARE = {
         "live": "poke-aurora",
         "inference": ["poke-aurora"],
     },
-    "so101": {"name": "SO-101", "scene": True, "live": None, "inference": []},
+    "so101": {"name": "SO-101", "scene": True, "live": "dream-1", "inference": []},
     "yam": {
         "name": "I²RT YAM · dual arm",
         "scene": True,
@@ -68,6 +68,15 @@ class JointScene:
         for side in SIDES if hardware == "yam" else ("",):
             arm = mujoco.MjSpec.from_file(str(root / filename))
             arm.meshdir = str(root / "assets")
+            if hardware == "so101":
+                # Dream Labs SO-101 tool convention: z points down the fingers,
+                # x points across the jaws in the closing direction.
+                arm.body("gripper").add_site(
+                    name="dream_tcp",
+                    pos=[-0.0097, -0.0002, -0.09653],
+                    quat=[0, 0, 1, 0],
+                    group=4,
+                )
             if side:
                 arm.body("link_6").add_camera(
                     name="wrist", pos=[0, -0.04, 0.045], quat=[0, 1, 0, 0], fovy=80
@@ -97,6 +106,20 @@ class JointScene:
                     joint = side + "_joint" + str(i)
                     d.joint(joint).qpos[0] = q
                     d.actuator(joint).ctrl[0] = q
+        elif self.hardware == "so101":
+            for name, q in zip(
+                (
+                    "shoulder_pan",
+                    "shoulder_lift",
+                    "elbow_flex",
+                    "wrist_flex",
+                    "wrist_roll",
+                    "gripper",
+                ),
+                (0.0, -0.838, 0.74, 1.145, 0.0, 1.2),
+            ):
+                d.joint(name).qpos[0] = q
+                d.actuator(name).ctrl[0] = q
         elif m.nkey:
             mujoco.mj_resetDataKeyframe(m, d, 0)
         # Attached keyframes may not describe the free apple's initial pose.
@@ -122,6 +145,8 @@ class JointScene:
         if self.hardware == "yam":
             for side in SIDES:
                 views[side + "_wrist"] = self.image(side + "_wrist")
+        if self.hardware == "so101":
+            views["wrist"] = self.image("wrist_cam")
         return views
 
     def offline_turn(self, turn):

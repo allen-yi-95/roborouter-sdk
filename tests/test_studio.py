@@ -83,7 +83,7 @@ class StudioTests(unittest.TestCase):
         s.reset("so101", 0)
         with patch("roborouter.playground.studio.RoboRouter") as sdk:
             with self.assertRaises(ValueError):
-                s.step("dream-1", "hold", "test-key")
+                s.step("poke-aurora", "hold", "test-key")
             with self.assertRaises(ValueError):
                 s.predict("dm05", "hold", {}, "test-key")
             sdk.assert_not_called()

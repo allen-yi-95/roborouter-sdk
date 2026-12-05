@@ -5,12 +5,14 @@ from uuid import uuid4
 
 from ..contracts import MODELS
 from ..sdk import RoboRouter
+from .dream_so101 import DreamSO101
 from .bench import Bench
 from .hardware import HARDWARE, JointScene
 
 
 class Studio:
     def __init__(self):
+        self.dream = None
         self.scene = None
         self.hardware = None
         self.reset("ur5e", 0)
@@ -23,6 +25,7 @@ class Studio:
             or not 0 <= seed < 10
         ):
             raise ValueError("Unknown hardware or layout")
+        self.close_dream()
         if hardware != self.hardware:
             new = None
             if hardware == "ur5e":
@@ -77,6 +80,7 @@ class Studio:
         if self.model and (model, prompt) != (self.model, self.prompt):
             raise ValueError("Reset before changing model or instruction.")
         connected = isinstance(self.scene, Bench) and self.scene.session is not None
+        connected = connected or self.dream is not None
         if model != "script" and not (
             connected or api_key or os.getenv(MODELS[model].env)
         ):
@@ -90,6 +94,12 @@ class Studio:
                 )
             elif model == "script":
                 self.frames = self.scene.offline_turn(self.turn)
+            elif self.hardware == "so101":
+                if self.dream is None:
+                    self.dream = DreamSO101(
+                        self.scene, api_key or os.environ[MODELS[model].env]
+                    )
+                self.frames = self.dream.turn(prompt)
             else:
                 result = RoboRouter({model: api_key}).infer(
                     model=model,
@@ -101,7 +111,10 @@ class Studio:
             self.turn += 1
             self.active = self.turn < 12
             self.refresh()
+            if not self.active:
+                self.close_dream()
         except Exception:
+            self.close_dream()
             self.active = False
             raise
 
@@ -122,12 +135,19 @@ class Studio:
             "actions": result.actions,
         }
 
+    def close_dream(self):
+        if self.dream is not None:
+            self.dream.close()
+            self.dream = None
+
     def stop(self):
+        self.close_dream()
         if isinstance(self.scene, Bench):
             self.scene.stop()
         self.active = False
         self.version = uuid4().hex
 
     def close(self):
+        self.close_dream()
         if self.scene:
             self.scene.close()
