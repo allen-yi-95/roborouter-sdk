@@ -14,6 +14,7 @@ def main():
     run.add_argument("--prompt", default="Place the banana on the plate.")
     run.add_argument("--turns", type=int, choices=range(1, 13), default=1)
     run.add_argument("--layout", type=int, choices=range(1, 11), default=1)
+    run.add_argument("--assets", nargs="*", help="Tabletop asset IDs, e.g. lemon can tray")
     commands.add_parser("models", help="List model IDs and hardware profiles")
     infer = commands.add_parser(
         "infer", help="Request one action chunk from a provider"
@@ -56,7 +57,7 @@ def main():
 
         bench = Studio()
         try:
-            bench.reset(args.hardware, args.layout - 1)
+            bench.reset(args.hardware, args.layout - 1, args.assets)
             for _ in range(args.turns):
                 bench.step("poke-aurora" if args.mode == "poke" else args.mode, args.prompt)
                 print(

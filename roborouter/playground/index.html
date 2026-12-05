@@ -57,6 +57,14 @@
             <span id="turn">Turn 0 / 12</span
             ><button id="replay" disabled>↻ Replay turn</button>
           </div>
+          <details id="library" open hidden>
+            <summary>Tabletop assets <span id="asset-count"></span></summary>
+            <div id="asset-groups"></div>
+            <div class="asset-actions">
+              <span class="hint" id="asset-note" role="status"></span>
+              <button id="apply-assets" type="button" disabled>Apply selection</button>
+            </div>
+          </details>
         </section>
         <section class="controls" aria-label="Run configuration">
           <div class="control-head">

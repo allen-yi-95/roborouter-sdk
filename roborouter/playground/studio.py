@@ -10,7 +10,12 @@ from ..contracts import MODELS
 from ..sdk import RoboRouter
 from .dream_so101 import DreamSO101
 from .bench import Bench
+from .props import CATALOG, body_name, default_assets, selection
 from .hardware import HARDWARE, JointScene
+
+
+class PlacementError(ValueError):
+    """A user-facing placement constraint without provider data."""
 
 
 class Studio:
@@ -20,7 +25,7 @@ class Studio:
         self.hardware = None
         self.reset("ur5e", 0)
 
-    def reset(self, hardware, seed):
+    def reset(self, hardware, seed, assets=None):
         if (
             not isinstance(hardware, str)
             or hardware not in HARDWARE
@@ -28,16 +33,26 @@ class Studio:
             or not 0 <= seed < 10
         ):
             raise ValueError("Unknown hardware or layout")
-        self.close_dream()
-        if hardware != self.hardware:
+        ids = (
+            (self.assets if hardware == self.hardware else default_assets(hardware))
+            if assets is None
+            else selection(assets)
+        )
+        if ids and not HARDWARE[hardware]["scene"]:
+            raise ValueError("This hardware has no local scene")
+        if hardware != self.hardware or ids != self.assets:
             new = None
             if hardware == "ur5e":
-                new = Bench()
+                new = Bench(assets=ids)
             elif HARDWARE[hardware]["scene"]:
-                new = JointScene(hardware)
+                new = JointScene(hardware, ids)
+            self.close_dream()
             if self.scene:
                 self.scene.close()
             self.scene = new
+            self.scene_id = uuid4().hex
+        self.close_dream()
+        self.assets = ids
         if self.scene:
             self.scene.reset(seed)
         self.hardware, self.seed = hardware, seed
@@ -63,11 +78,7 @@ class Studio:
         if not self.scene or self.turn or not self.active:
             return {}
         model, _ = self.physics()
-        names = (
-            ("red_block", "pear", "banana")
-            if isinstance(self.scene, Bench)
-            else ("apple",)
-        )
+        names = [body_name(self.hardware, key) for key in self.assets]
         return {
             name: np.flatnonzero(model.geom_bodyid == model.body(name).id).tolist()
             for name in names
@@ -75,7 +86,7 @@ class Studio:
 
     def place(self, name, delta):
         if not isinstance(name, str) or name not in self.movable():
-            raise ValueError("Reset the scene before moving an object")
+            raise PlacementError("Reset the scene before moving a prop.")
         if (
             not isinstance(delta, list)
             or len(delta) != 2
@@ -84,15 +95,28 @@ class Studio:
                 for v in delta
             )
         ):
-            raise ValueError("Position outside the tabletop")
+            raise PlacementError("Keep the prop on the tabletop.")
         model, data = self.physics()
         joint_id = model.body(name).jntadr[0]
         q = model.jnt_qposadr[joint_id]
         v = model.jnt_dofadr[joint_id]
         xy = data.qpos[q : q + 2] + delta
-        if np.any(np.abs(xy) > 1):
-            raise ValueError("Position outside the tabletop")
+        if self.hardware == "ur5e":
+            outside = not (-.9 <= xy[0] <= .9 and -1.15 <= xy[1] <= .35)
+        else:
+            outside = np.any(np.abs(xy) > 1)
+        if outside:
+            raise PlacementError("Keep the prop on the tabletop.")
+        original = data.qpos[q : q + 2].copy()
         data.qpos[q : q + 2] = xy
+        mujoco.mj_forward(model, data)
+        moving = model.body(name).id
+        for contact in data.contact:
+            bodies = model.geom_bodyid[contact.geom]
+            if moving in bodies and 0 not in bodies and contact.dist < -.002:
+                data.qpos[q : q + 2] = original
+                mujoco.mj_forward(model, data)
+                raise PlacementError("Choose a clear spot beside the other props and robot.")
         data.qvel[v : v + 6] = 0
         mujoco.mj_forward(model, data)
         if isinstance(self.scene, Bench):
@@ -126,6 +150,9 @@ class Studio:
             hardware=self.hardware,
             qpos=self.physics()[1].qpos.tolist() if self.scene else [],
             engine=mujoco.__version__,
+            scene_id=self.scene_id,
+            assets=list(self.assets),
+            catalog={k: {"label": p.label, "kind": p.kind} for k, p in CATALOG.items()},
             movable=self.movable(),
             hardware_options=HARDWARE,
             models={

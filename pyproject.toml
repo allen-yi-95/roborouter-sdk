@@ -27,4 +27,4 @@ roborouter = "roborouter.__main__:main"
 include = ["roborouter*"]
 
 [tool.setuptools.package-data]
-"roborouter.playground" = ["*.html", "*.json", "*.png", "*.js", "*.css"]
+"roborouter.playground" = ["*.html", "*.json", "*.png", "*.js", "*.css", "props/*.webp"]

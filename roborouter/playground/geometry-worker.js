@@ -32,6 +32,9 @@ self.onmessage = async ({ data: { type, epoch, bytes, qpos } }) => {
             id,
             type,
             rgba,
+            material: mat >= 0 ? mj.mj_id2name(model, mj.mjtObj.mjOBJ_MATERIAL.value, mat) : "",
+            roughness: mat >= 0 ? model.mat_roughness[mat] : 0,
+            metallic: mat >= 0 ? model.mat_metallic[mat] : 0,
             size: model.geom_size.slice(3 * id, 3 * id + 3),
           };
         if (type === 7) {

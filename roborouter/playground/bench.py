@@ -10,8 +10,8 @@ POKE_KEY_ENV = MODELS["poke-aurora"].env
 
 
 class Bench:
-    def __init__(self, factory=PokeSession):
-        self.sim = Tabletop()
+    def __init__(self, factory=PokeSession, *, assets=None):
+        self.sim = Tabletop(assets)
         self.factory = factory
         self.session = None
         self.active = True

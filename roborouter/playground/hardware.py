@@ -1,6 +1,7 @@
 """Local scenes and the model contracts they can actually execute."""
 
 import math
+import xml.etree.ElementTree as ET
 
 import mujoco
 import numpy as np
@@ -8,6 +9,7 @@ import numpy as np
 from ..contracts import MODELS
 from .install_assets import install_hardware
 from .tabletop import jpeg
+from .props import CATALOG, add_props, default_assets
 
 
 # The inference column is the SDK's supported observation contract. Only live
@@ -48,22 +50,23 @@ SIDES = ("right", "left")
 
 ROOM = """<mujoco>
 <option timestep="0.002" integrator="implicitfast"/>
-<visual><global offwidth="640" offheight="360"/><headlight diffuse=".65 .65 .65" ambient=".4 .4 .4"/></visual>
+<visual><global offwidth="640" offheight="360"/><headlight diffuse=".42 .42 .42" ambient=".22 .22 .22"/></visual>
 <asset><texture type="skybox" builtin="gradient" rgb1=".29 .36 .31" rgb2=".72 .75 .70" width="256" height="1536"/></asset>
 <worldbody>
-  <light pos=".4 -.5 1.6" dir="-.2 .3 -1" directional="true"/>
-  <geom type="plane" size="1.5 1.5 .02" rgba=".59 .63 .56 1"/>
-  <body name="apple" pos=".23 0 .034"><freejoint/><geom type="ellipsoid" size=".028 .028 .032" mass=".06" rgba=".82 .11 .06 1"/></body>
-  <geom name="plate" type="cylinder" pos=".32 .12 .006" size=".065 .006" rgba=".64 .74 .80 1"/>
+  <light pos=".4 -.5 1.6" dir="-.2 .3 -1" directional="true" diffuse=".60 .60 .60"/>
+  <geom name="table" type="box" pos=".17 0 -.035" size="1.25 1.15 .035" rgba=".59 .63 .56 1"/>
   <camera name="overhead" pos=".22 0 .95" xyaxes="0 1 0 -1 0 0" fovy="53"/>
 </worldbody></mujoco>"""
 
 
 class JointScene:
-    def __init__(self, hardware):
+    def __init__(self, hardware, assets=None):
         folder, filename = ASSETS[hardware]
         root = install_hardware(folder)
-        room = mujoco.MjSpec.from_string(ROOM)
+        self.assets = default_assets(hardware) if assets is None else assets
+        xml = ET.fromstring(ROOM)
+        add_props(xml, hardware, self.assets)
+        room = mujoco.MjSpec.from_string(ET.tostring(xml, encoding="unicode"))
         self.on_frame = None
         self.hardware = hardware
         for side in SIDES if hardware == "yam" else ("",):
@@ -123,15 +126,16 @@ class JointScene:
                 d.actuator(name).ctrl[0] = q
         elif m.nkey:
             mujoco.mj_resetDataKeyframe(m, d, 0)
-        # Attached keyframes may not describe the free apple's initial pose.
-        adr = m.jnt_qposadr[m.body("apple").jntadr[0]]
-        d.qpos[adr : adr + 7] = [0.23, 0, 0.034, 1, 0, 0, 0]
-        if seed:
-            d.qpos[adr : adr + 2] += np.random.default_rng(seed).uniform(
-                -0.025, 0.025, 2
-            )
+        # Robot keyframes may omit the free props preceding the attached arms.
+        rng = np.random.default_rng(seed)
+        for key in self.assets:
+            adr = m.jnt_qposadr[m.body(key).jntadr[0]]
+            d.qpos[adr:adr+7] = m.qpos0[adr:adr+7]
+            if seed and CATALOG[key].kind == "object":
+                d.qpos[adr:adr+2] += rng.uniform(-.008, .008, 2)
         mujoco.mj_forward(m, d)
         mujoco.mj_step(m, d, nstep=120)
+        mujoco.mj_forward(m, d)
         self.home = d.ctrl.copy()
 
     def image(self, camera, size=(640, 360)):

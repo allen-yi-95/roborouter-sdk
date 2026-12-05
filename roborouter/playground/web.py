@@ -6,10 +6,13 @@ from pathlib import Path
 from ..contracts import MODELS
 from ..observations import make_observation
 from ..poke import ProviderError
-from .studio import Studio
+from .studio import Studio, PlacementError
 from . import vendor
+from .props import CATALOG
 
 STATIC = {
+    "/wood-grain.png": ("wood-grain.png", "image/png"),
+    "/fruit-skin.png": ("fruit-skin.png", "image/png"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/studio.css": ("studio.css", "text/css"),
     "/geometry-worker.js": ("geometry-worker.js", "text/javascript"),
@@ -78,7 +81,9 @@ def make_handler(studio):
                     "application/wasm" if name.endswith(".wasm") else "text/javascript"
                 )
                 return self.reply(200, blob, mime)
-            if self.path == "/scene/" + str(studio.hardware) + ".mjb" and studio.scene:
+            if self.path.startswith("/props/") and self.path.removeprefix("/props/").removesuffix(".webp") in CATALOG and self.path.endswith(".webp"):
+                return self.reply(200, (Path(__file__).parent / self.path[1:]).read_bytes(), "image/webp")
+            if self.path in (f"/scene/{studio.hardware}.mjb", f"/scene/{studio.hardware}-{studio.scene_id}.mjb") and studio.scene:
                 return self.reply(
                     200,
                     gzip.compress(studio.model_binary(), compresslevel=1),
@@ -134,7 +139,7 @@ def make_handler(studio):
                 result = None
                 if self.path == "/reset":
                     studio.reset(
-                        args.get("hardware", studio.hardware), args.get("seed")
+                        args.get("hardware", studio.hardware), args.get("seed"), args.get("assets")
                     )
                 elif self.path == "/place":
                     studio.place(args.get("object"), args.get("delta"))
@@ -168,6 +173,8 @@ def make_handler(studio):
                         key,
                         provider_model,
                     )
+            except PlacementError as error:
+                return self.reply(422, {"error": str(error)})
             except ProviderError as error:
                 return self.reply(error.status, {"error": error.code})
             except (ValueError, TypeError, KeyError, AttributeError):

@@ -7,11 +7,18 @@ import { OrbitControls } from "/vendor/OrbitControls.js";
 const canvas = document.querySelector("#orbit");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe7ebe3);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x858b80, 2));
-const sun = new THREE.DirectionalLight(0xfff4db, 2.3);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9d968a, 1.7));
+const sun = new THREE.DirectionalLight(0xfff4db, 2.1);
 sun.position.set(1, -2, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left:-1.2, right:1.2, top:1.2, bottom:-1.2, near:.1, far:7 });
+sun.shadow.normalBias = .0006;
+sun.shadow.bias = -.00012;
 scene.add(sun);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 60);
 camera.up.set(0, 0, 1);
@@ -30,6 +37,30 @@ new ResizeObserver(() => {
   draw();
 }).observe(canvas);
 
+const textures = {};
+for (const name of ["wood-grain", "fruit-skin"]) {
+  const tex = new THREE.TextureLoader().load("/" + name + ".png", draw);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  textures[name] = tex;
+}
+function surfaceMap(shape, material) {
+  const timber = ["dw_table","dw_wood","dw_maple"].includes(material);
+  const skin = ["dw_apple","dw_pear","dw_banana","dw_lemon","dw_pepper"].includes(material);
+  if (!timber && !skin) return null;
+  const scale = material === "dw_table" ? 3 : 12;
+  const positions = shape.attributes.position, normals = shape.attributes.normal;
+  const coords = new Float32Array(positions.count * 2);
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const top = Math.abs(normals.getZ(i)) > .65;
+    coords[i*2] = scale * (top || Math.abs(normals.getX(i)) < .65 ? x : y);
+    coords[i*2+1] = scale * (top ? y : z);
+  }
+  shape.setAttribute("uv", new THREE.BufferAttribute(coords, 2));
+  return textures[timber ? "wood-grain" : "fruit-skin"];
+}
 const worker = new Worker("/geometry-worker.js", { type: "module" });
 let epoch = 0,
   objects = [],
@@ -49,13 +80,17 @@ worker.onmessage = ({ data: msg }) => {
       const mesh = new THREE.Mesh(
         shape,
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color(...rgba.slice(0, 3)),
-          roughness: 0.68,
+          color: new THREE.Color().setRGB(...rgba.slice(0, 3), THREE.SRGBColorSpace),
+          map: surfaceMap(shape, geom.material),
+          roughness: geom.roughness > 0 ? geom.roughness : 0.62,
+          metalness: Math.max(0, geom.metallic),
           transparent: rgba[3] < 1,
           opacity: rgba[3],
           side: THREE.DoubleSide,
         }),
       );
+      mesh.castShadow = geom.type !== 0;
+      mesh.receiveShadow = true;
       mesh.userData.geom = geom.id;
       objects.push([geom.id, mesh]);
       scene.add(mesh);
@@ -108,14 +143,14 @@ export function mount(bytes, hardware) {
   clear();
   const ur = hardware === "ur5e";
   controls.target.set(
-    ur ? 0 : 0.14,
+    ur ? 0 : 0.18,
     ur ? -0.46 : 0,
-    hardware === "fr3" ? 0.35 : 0.16,
+    hardware === "fr3" ? 0.35 : 0.11,
   );
   const scale = hardware === "so101" ? 0.62 : 1.05;
   camera.position
     .copy(controls.target)
-    .add(new THREE.Vector3(0.85, -1, 0.65).multiplyScalar(scale));
+    .add(new THREE.Vector3(0.85, -1, 0.85).multiplyScalar(scale));
   controls.update();
   return new Promise((resolve, reject) => {
     pending = { resolve, reject };
@@ -154,7 +189,7 @@ function applyPose(positions, matrices) {
   draw();
 }
 
-// Drag fruit along its horizontal plane before the first turn. The server
+// Drag tabletop props along its horizontal plane before the first turn. The server
 // validates and applies the release to its native scene and returns fresh views.
 const ray = new THREE.Raycaster(),
   pointer = new THREE.Vector2();

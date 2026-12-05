@@ -95,8 +95,9 @@ function sensors(images) {
 }
 async function loadScene() {
   const hardware = state.hardware_options[state.hardware].scene ? state.hardware : null;
-  if (requested === hardware) return;
-  requested = hardware;
+  const sceneId = hardware ? state.scene_id : null;
+  if (requested === sceneId) return;
+  requested = sceneId;
   const id = ++loadId;
   mounted = null;
   viewport?.clear();
@@ -104,7 +105,7 @@ async function loadScene() {
   if (!hardware) return;
   try {
     viewportModule ??= import("/viewport.js");
-    const binary = fetch("/scene/" + hardware + ".mjb").then(response => {
+    const binary = fetch("/scene/" + hardware + "-" + sceneId + ".mjb").then(response => {
       if (!response.ok) throw Error("Missing scene");
       return response.arrayBuffer();
     });
@@ -113,7 +114,7 @@ async function loadScene() {
     viewport = module;
     await viewport.mount(bytes, hardware);
     if (id !== loadId) return;
-    mounted = hardware;
+    mounted = sceneId;
     configureDragging();
     viewport.update(state.qpos);
   } catch (error) {
@@ -124,17 +125,17 @@ async function loadScene() {
   picture();
 }
 function configureDragging() {
-  if (!viewport || mounted !== state.hardware) return;
+  if (!viewport || mounted !== state.scene_id) return;
   const movable = !busy && !continuous && state.active && !state.turn ? (state.movable || {}) : {};
   viewport.editing(movable, (object, delta) => request("place", {object, delta}));
   byId("orbit-hint").textContent = Object.keys(movable).length
-    ? "Drag fruit to place · Drag background to orbit · Scroll to zoom"
+    ? "Drag objects or containers to place · Drag background to orbit · Scroll to zoom"
     : "Drag to orbit · Scroll or pinch to zoom";
 }
 function liveFrame(frame) {
   state.qpos = frame.qpos;
   state.cameras = frame.cameras;
-  if (mounted === state.hardware) viewport.update(frame.qpos);
+  if (mounted === state.scene_id) viewport.update(frame.qpos);
   sensors(frame.cameras);
   picture();
 }
@@ -162,7 +163,7 @@ async function streamedState(response) {
 function picture() {
   clearInterval(timer);
   const src = cameras()[byId("camera").value];
-  const orbit = mounted === state.hardware && byId("input").value === "scene" && byId("camera").value === "overview";
+  const orbit = mounted === state.scene_id && byId("input").value === "scene" && byId("camera").value === "overview";
   byId("orbit").hidden = !orbit;
   byId("view").hidden = !src || orbit;
   byId("placeholder").hidden = !!src;
@@ -176,7 +177,62 @@ function picture() {
     byId("placeholder").textContent =
       "Choose an observation JSON or use a synthetic example.";
 }
+let libraryScene, suggestedPrompt = byId("prompt").value.trim();
+function syncLibrary() {
+  const panel = byId("library");
+  panel.hidden = byId("input").value === "file" || !state.hardware_options[state.hardware].scene;
+  if (panel.hidden) return;
+  if (libraryScene !== state.scene_id) {
+    libraryScene = state.scene_id;
+    const root = byId("asset-groups");
+    root.replaceChildren();
+    for (const [kind, title] of [["object", "Pick objects"], ["container", "Place containers"]]) {
+      const group = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = title;
+      group.append(legend);
+      for (const [id, prop] of Object.entries(state.catalog)) {
+        if (prop.kind !== kind) continue;
+        const card = document.createElement("label");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.value = id;
+        check.checked = state.assets.includes(id);
+        check.addEventListener("change", controls);
+        const image = new Image();
+        image.src = "/props/" + id + ".webp";
+        image.alt = "";
+        card.append(check, image, document.createTextNode(prop.label));
+        group.append(card);
+      }
+      root.append(group);
+    }
+    const item = state.assets.find(id => state.catalog[id].kind === "object");
+    const vessel = state.assets.find(id => state.catalog[id].kind === "container");
+    if (item && vessel && byId("prompt").value.trim() === suggestedPrompt) {
+      const prep = ["plate", "tray"].includes(vessel) ? "on" : "in";
+      suggestedPrompt = "Pick up the " + state.catalog[item].label.toLowerCase() +
+        " and place it " + prep + " the " + state.catalog[vessel].label.toLowerCase() + ".";
+      byId("prompt").value = suggestedPrompt;
+    }
+  }
+  const locked = busy || continuous || !!state.turn || !state.active;
+  const choices = [...panel.querySelectorAll("input")];
+  choices.forEach(input => { input.disabled = locked; });
+  const dirty = choices.some(input => input.checked !== state.assets.includes(input.value));
+  byId("apply-assets").disabled = locked || !dirty;
+  byId("asset-count").textContent = state.assets.length + " on table";
+  byId("asset-note").textContent = state.turn || !state.active ? "Reset to edit the tabletop." :
+    dirty ? "Applying starts a fresh layout." : "Choose props, then drag them in the overview.";
+  return dirty;
+}
+byId("apply-assets").onclick = () => request("reset", {
+  hardware: state.hardware,
+  seed: state.seed,
+  assets: [...byId("asset-groups").querySelectorAll(":checked")].map(node => node.value),
+});
 function controls() {
+  const pendingAssets = syncLibrary();
   configureDragging();
   const hw = state.hardware_options[state.hardware],
     model = byId("model").value;
@@ -223,6 +279,8 @@ function controls() {
     reasons.push(continuous
       ? stopping ? "Finishing the current turn before stopping." : "Running turn " + (state.turn + 1) + " of 12…"
       : "Waiting for the current request to finish.");
+  } else if (pendingAssets) {
+    reasons.push("Apply the asset selection before running.");
   } else if (!file && !state.active) {
     reasons.push(state.turn >= 12
       ? "All 12 turns are complete. Click Reset to start a new run."
@@ -274,6 +332,7 @@ function controls() {
         (model === "poke-aurora" ? "poke" : model) +
         " --layout " +
         (state.seed + 1) +
+        " --assets " + state.assets.join(" ") +
         " --turns 1" +
         (live ? " --prompt " + quote(byId("prompt").value) : ""));
 }
@@ -312,7 +371,7 @@ function render() {
       : "Observation input";
   loadScene();
   sensors(state.cameras);
-  if (mounted === state.hardware) viewport.update(state.qpos);
+  if (mounted === state.scene_id) viewport.update(state.qpos);
   byId("orbit-hint").hidden = byId("input").value === "file";
   picture();
   controls();
@@ -339,6 +398,7 @@ async function request(path, args) {
     const data = res.headers.get("Content-Type") === "application/x-ndjson" ? await streamedState(res) : await res.json();
     if (!res.ok) throw Error(data.error || "Request failed.");
     state = data;
+    if (path === "reset") libraryScene = null;
     if (data.prediction) {
       const panel = byId("result");
       panel.hidden = false;
