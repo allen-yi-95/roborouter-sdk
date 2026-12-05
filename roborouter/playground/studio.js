@@ -115,7 +115,7 @@ function controls() {
     byId("key").placeholder = connected
       ? "Provider session connected"
       : credential.configured
-        ? "Using local environment key"
+        ? "Optional override"
         : "Enter your provider key";
   }
   let hint = file
@@ -317,7 +317,8 @@ byId("run").onclick = async () => {
     prompt: model === "script" ? "Scripted motion" : byId("prompt").value,
     observation: file ? observation : undefined,
   };
-  if (model !== "script" && byId("key").value) args.key = byId("key").value;
+  const override = byId("key").value.trim();
+  if (model !== "script" && override) args.key = override;
   if (model === "poke-aurora" && byId("variant").value)
     args.provider_model = byId("variant").value.trim();
   await request(file ? "predict" : "step", args);
