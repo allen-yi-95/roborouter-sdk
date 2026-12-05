@@ -1,6 +1,9 @@
 """Browser and CLI control of local physics and provider predictions."""
 
 import os
+
+import mujoco
+import numpy as np
 from uuid import uuid4
 
 from ..contracts import MODELS
@@ -51,9 +54,79 @@ class Studio:
         else:
             self.cameras = self.scene.views() if self.scene else {}
 
+    def physics(self):
+        if isinstance(self.scene, Bench):
+            return self.scene.sim.m, self.scene.sim.d
+        return self.scene.model, self.scene.data
+
+    def movable(self):
+        if not self.scene or self.turn or not self.active:
+            return {}
+        model, _ = self.physics()
+        names = (
+            ("red_block", "pear", "banana")
+            if isinstance(self.scene, Bench)
+            else ("apple",)
+        )
+        return {
+            name: np.flatnonzero(model.geom_bodyid == model.body(name).id).tolist()
+            for name in names
+        }
+
+    def place(self, name, delta):
+        if not isinstance(name, str) or name not in self.movable():
+            raise ValueError("Reset the scene before moving an object")
+        if (
+            not isinstance(delta, list)
+            or len(delta) != 2
+            or not all(
+                type(v) in (int, float) and np.isfinite(v) and abs(v) <= 2
+                for v in delta
+            )
+        ):
+            raise ValueError("Position outside the tabletop")
+        model, data = self.physics()
+        joint_id = model.body(name).jntadr[0]
+        q = model.jnt_qposadr[joint_id]
+        v = model.jnt_dofadr[joint_id]
+        xy = data.qpos[q : q + 2] + delta
+        if np.any(np.abs(xy) > 1):
+            raise ValueError("Position outside the tabletop")
+        data.qpos[q : q + 2] = xy
+        data.qvel[v : v + 6] = 0
+        mujoco.mj_forward(model, data)
+        if isinstance(self.scene, Bench):
+            sim = self.scene.sim
+            self.scene.frame = sim.tick(sim.snapshot(), [], self.seed)
+        self.refresh()
+        self.version = uuid4().hex
+
+    def model_binary(self):
+        model, _ = self.physics()
+        buffer = np.empty(mujoco.mj_sizeModel(model), dtype=np.uint8)
+        mujoco.mj_saveModel(model, buffer=buffer)
+        return buffer.tobytes()
+
+    def live_frame(self):
+        _, data = self.physics()
+        if isinstance(self.scene, Bench):
+            from .tabletop import jpeg
+
+            sim = self.scene.sim
+            cameras = {
+                name: jpeg(sim.image(cam), (480, 270))
+                for name, cam in (("overview", "overview"), ("wrist", "wrist_rgb"))
+            }
+        else:
+            cameras = self.scene.views()
+        return dict(qpos=data.qpos.tolist(), time=float(data.time), cameras=cameras)
+
     def view(self):
         return dict(
             hardware=self.hardware,
+            qpos=self.physics()[1].qpos.tolist() if self.scene else [],
+            engine=mujoco.__version__,
+            movable=self.movable(),
             hardware_options=HARDWARE,
             models={
                 k: {"env": v.env, "configured": bool(os.getenv(v.env))}
@@ -70,7 +143,7 @@ class Studio:
             placements=self.placements,
         )
 
-    def step(self, model, prompt, api_key=None, provider_model=None):
+    def step(self, model, prompt, api_key=None, provider_model=None, *, on_frame=None):
         if not self.active or not self.scene or self.turn >= 12:
             raise ValueError("Reset the scene to run another turn.")
         if model != "script" and model != HARDWARE[self.hardware]["live"]:
@@ -86,6 +159,8 @@ class Studio:
         ):
             raise ValueError("Enter the provider key or set the environment variable.")
         self.version = uuid4().hex
+        physics = self.scene.sim if isinstance(self.scene, Bench) else self.scene
+        physics.on_frame = on_frame
         try:
             if isinstance(self.scene, Bench):
                 mode = "script" if model == "script" else "poke"
@@ -117,6 +192,8 @@ class Studio:
             self.close_dream()
             self.active = False
             raise
+        finally:
+            physics.on_frame = None
 
     def predict(self, model, prompt, observation, key, provider_model=None):
         if model not in HARDWARE[self.hardware]["inference"]:

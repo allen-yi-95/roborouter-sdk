@@ -74,10 +74,97 @@ async function loadObservation() {
     }
   }
 }
+let viewport, viewportModule, mounted, requested, loadId = 0;
+let sensorHardware;
+const sensorLabels = {overhead:"Overhead", wrist:"Wrist", right_wrist:"Right wrist", left_wrist:"Left wrist"};
+function sensors(images) {
+  const panel = byId("sensors");
+  panel.hidden = byId("input").value === "file" || !state.hardware_options[state.hardware].scene;
+  if (panel.hidden) return;
+  if (sensorHardware !== state.hardware) {
+    sensorHardware = state.hardware;
+    panel.replaceChildren();
+    for (const name of Object.keys(images).filter(k => k !== "overview")) {
+      const figure = document.createElement("figure"), img = document.createElement("img");
+      const label = document.createElement("figcaption");
+      img.dataset.camera = name; img.alt = label.textContent = sensorLabels[name] || name;
+      figure.append(img,label); panel.append(figure);
+    }
+  }
+  for (const img of panel.querySelectorAll("img")) img.src = images[img.dataset.camera];
+}
+async function loadScene() {
+  const hardware = state.hardware_options[state.hardware].scene ? state.hardware : null;
+  if (requested === hardware) return;
+  requested = hardware;
+  const id = ++loadId;
+  mounted = null;
+  viewport?.clear();
+  byId("orbit-hint").textContent = hardware ? "Loading interactive view…" : "";
+  if (!hardware) return;
+  try {
+    viewportModule ??= import("/viewport.js");
+    const binary = fetch("/scene/" + hardware + ".mjb").then(response => {
+      if (!response.ok) throw Error("Missing scene");
+      return response.arrayBuffer();
+    });
+    const [module, bytes] = await Promise.all([viewportModule, binary]);
+    if (id !== loadId) return;
+    viewport = module;
+    await viewport.mount(bytes, hardware);
+    if (id !== loadId) return;
+    mounted = hardware;
+    configureDragging();
+    viewport.update(state.qpos);
+  } catch (error) {
+    if (id !== loadId) return;
+    console.warn("Interactive viewport:", error.message);
+    byId("orbit-hint").textContent = "3D view unavailable. Showing the simulation cameras.";
+  }
+  picture();
+}
+function configureDragging() {
+  if (!viewport || mounted !== state.hardware) return;
+  const movable = !busy && !continuous && state.active && !state.turn ? (state.movable || {}) : {};
+  viewport.editing(movable, (object, delta) => request("place", {object, delta}));
+  byId("orbit-hint").textContent = Object.keys(movable).length
+    ? "Drag fruit to place · Drag background to orbit · Scroll to zoom"
+    : "Drag to orbit · Scroll or pinch to zoom";
+}
+function liveFrame(frame) {
+  state.qpos = frame.qpos;
+  state.cameras = frame.cameras;
+  if (mounted === state.hardware) viewport.update(frame.qpos);
+  sensors(frame.cameras);
+  picture();
+}
+async function streamedState(response) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "", final;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      pending += value;
+      let newline;
+      while ((newline = pending.indexOf("\n")) >= 0) {
+        const event = JSON.parse(pending.slice(0,newline));
+        pending = pending.slice(newline + 1);
+        if (event.error) throw Error(event.error);
+        if (event.frame) liveFrame(event.frame);
+        if (event.state) final = event.state;
+      }
+    }
+    if (!final || pending) throw Error("Frame stream interrupted. Check the current turn before continuing.");
+    return final;
+  } finally { reader.releaseLock(); }
+}
 function picture() {
   clearInterval(timer);
   const src = cameras()[byId("camera").value];
-  byId("view").hidden = !src;
+  const orbit = mounted === state.hardware && byId("input").value === "scene" && byId("camera").value === "overview";
+  byId("orbit").hidden = !orbit;
+  byId("view").hidden = !src || orbit;
   byId("placeholder").hidden = !!src;
   if (src) {
     byId("view").src = src;
@@ -90,6 +177,7 @@ function picture() {
       "Choose an observation JSON or use a synthetic example.";
 }
 function controls() {
+  configureDragging();
   const hw = state.hardware_options[state.hardware],
     model = byId("model").value;
   const file = byId("input").value === "file",
@@ -115,7 +203,7 @@ function controls() {
   byId("stop").textContent = continuous ? (stopping ? "Stopping…" : "Stop") : "End session";
   byId("stop").disabled = continuous ? stopping : busy || !state.active || !state.turn;
   byId("replay").disabled = busy || file || !state.frames.length;
-  byId("camera").disabled = busy || !Object.keys(cameras()).length;
+  byId("camera").disabled = !Object.keys(cameras()).length;
   const credential = state.models[model];
   if (live) {
     byId("env").textContent = credential.env;
@@ -222,6 +310,10 @@ function render() {
     byId("input").value === "scene"
       ? "Turn " + state.turn + " / 12" + (state.active ? "" : " · Ended")
       : "Observation input";
+  loadScene();
+  sensors(state.cameras);
+  if (mounted === state.hardware) viewport.update(state.qpos);
+  byId("orbit-hint").hidden = byId("input").value === "file";
   picture();
   controls();
 }
@@ -241,10 +333,10 @@ async function request(path, args) {
   try {
     const res = await fetch("/" + path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: path === "step" ? "application/x-ndjson" : "application/json" },
       body: JSON.stringify({ ...args, version: state.version }),
     });
-    const data = await res.json();
+    const data = res.headers.get("Content-Type") === "application/x-ndjson" ? await streamedState(res) : await res.json();
     if (!res.ok) throw Error(data.error || "Request failed.");
     state = data;
     if (data.prediction) {
@@ -379,6 +471,8 @@ byId("replay").onclick = () => {
       picture();
       return;
     }
+    byId("orbit").hidden = true;
+    byId("view").hidden = false;
     byId("view").src = state.frames[i++];
   }, 150);
 };

@@ -94,6 +94,8 @@ Select hardware, then choose a model and input. **Simulation** renders local MuJ
 
 The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The Playground’s live Poke controller uses the UR5e scene.
 
+The interactive overview uses MuJoCo 4.1.0 WASM and Three.js. Drag the background to orbit, scroll or pinch to zoom, and drag fruit before turn one to change the starting layout. Camera thumbnails stream from the same local Python simulation during each turn. While a provider is thinking, the cameras hold the last physical state. First use downloads two checksum-verified browser packages from npm to the local asset cache.
+
 In Simulation, **Run** continues from the current turn until the session ends (12 turns total). **Run one turn** advances once. **Stop** finishes the in-flight turn and ends the session. A failed request stops the loop without a retry.
 
 Leave the API key field blank to use the selected provider’s environment variable from the shell that launched the Playground. Enter a key to override it for this run. Entered keys stay in browser/process memory, and changing models or resetting clears the input. Each live turn and each file prediction uses the selected provider account. For Poke, use the single-arm provider model ID available on your account.

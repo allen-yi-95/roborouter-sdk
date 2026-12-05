@@ -43,6 +43,7 @@
             ></label>
           </div>
           <div class="canvas">
+            <canvas id="orbit" hidden aria-label="Interactive 3D scene. Drag to orbit and scroll to zoom."></canvas>
             <img
               hidden
               id="view"
@@ -50,7 +51,9 @@
             />
             <p id="placeholder">Loading scene…</p>
           </div>
+          <div id="sensors" class="sensors" hidden aria-label="Live simulation cameras"></div>
           <div class="viewfoot">
+            <span id="orbit-hint" class="hint" role="status"></span>
             <span id="turn">Turn 0 / 12</span
             ><button id="replay" disabled>↻ Replay turn</button>
           </div>

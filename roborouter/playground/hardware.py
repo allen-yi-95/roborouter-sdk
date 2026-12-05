@@ -64,6 +64,7 @@ class JointScene:
         folder, filename = ASSETS[hardware]
         root = install_hardware(folder)
         room = mujoco.MjSpec.from_string(ROOM)
+        self.on_frame = None
         self.hardware = hardware
         for side in SIDES if hardware == "yam" else ("",):
             arm = mujoco.MjSpec.from_file(str(root / filename))
@@ -156,6 +157,8 @@ class JointScene:
             self.data.ctrl[0] = self.home[0] + 0.27 * math.sin(phase)
             mujoco.mj_step(self.model, self.data, nstep=16)
             frames.append(self.image(self.camera, (480, 270)))
+            if self.on_frame:
+                self.on_frame()
         return frames
 
     def dream_observation(self):
@@ -207,6 +210,8 @@ class JointScene:
             mujoco.mj_step(self.model, self.data, nstep=count)
             if i % max(1, math.ceil(len(actions) / 10)) == 0:
                 frames.append(self.image(self.camera, (480, 270)))
+                if self.on_frame:
+                    self.on_frame()
         return frames
 
     def close(self):

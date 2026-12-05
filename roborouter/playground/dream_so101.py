@@ -128,6 +128,8 @@ class DreamSO101:
                 self.capture()
             if self.ticks % 3 == 0 or i + 1 == len(trajectory):
                 frames.append(self.scene.image(self.scene.camera, (640, 360)))
+                if self.scene.on_frame:
+                    self.scene.on_frame()
         return frames
 
     def move(self, position, rotation, opening):

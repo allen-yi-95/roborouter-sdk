@@ -18,7 +18,7 @@ Homepage = "https://github.com/allen-yi-95/roborouter-sdk"
 Organization = "https://datumwell.io"
 
 [project.optional-dependencies]
-playground = ["mujoco==3.3.7", "numpy", "scipy"]
+playground = ["mujoco==4.1.0", "numpy", "scipy"]
 
 [project.scripts]
 roborouter = "roborouter.__main__:main"

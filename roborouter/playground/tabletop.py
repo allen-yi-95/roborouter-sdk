@@ -55,6 +55,7 @@ class Tabletop(Simulation):
     # Reuse the calibrated robot's IK, servos, proprioception and fisheye camera.
     # Keep the signed legacy demonstration and its source fingerprint intact.
     def __init__(self):
+        self.on_frame = None
         baseline = Simulation(render=False)
         self.__dict__.update(baseline.__dict__)
         self.m = tabletop_model()
@@ -108,6 +109,8 @@ class Tabletop(Simulation):
             self.action(values)
             if (i+1) % max(3,math.ceil(len(actions)/10)) == 0:
                 frames.append(jpeg(self.image('overview'),(480,270)))
+                if self.on_frame:
+                    self.on_frame()
         # Report what happened in the world independently of the language prompt.
         checkpoint = self.snapshot()
         placements = self.placements()
