@@ -8,6 +8,7 @@ const labels = {
 };
 let state,
   busy = false,
+  placing = false,
   continuous = false,
   stopping = false,
   timer,
@@ -74,7 +75,7 @@ async function loadObservation() {
     }
   }
 }
-let viewport, viewportModule, mounted, requested, loadId = 0;
+let viewport, viewportModule, mounted, requested, mountRequest, loadId = 0;
 let sensorHardware;
 const sensorLabels = {overhead:"Overhead", wrist:"Wrist", right_wrist:"Right wrist", left_wrist:"Left wrist"};
 function sensors(images) {
@@ -100,23 +101,25 @@ async function loadScene() {
   requested = sceneId;
   const id = ++loadId;
   mounted = null;
+  mountRequest?.abort();
+  const {signal} = mountRequest = new AbortController();
   viewport?.clear();
   byId("orbit-hint").textContent = hardware ? "Loading interactive view…" : "";
   if (!hardware) return;
   try {
     viewportModule ??= import("/viewport.js");
-    const binary = fetch("/scene/" + hardware + "-" + sceneId + ".mjb").then(response => {
+    const manifest = fetch("/display/" + sceneId, {signal}).then(response => {
       if (!response.ok) throw Error("Missing scene");
-      return response.arrayBuffer();
+      return response.json();
     });
-    const [module, bytes] = await Promise.all([viewportModule, binary]);
+    const [module, description] = await Promise.all([viewportModule, manifest]);
     if (id !== loadId) return;
     viewport = module;
-    await viewport.mount(bytes, hardware);
+    await viewport.mount(description, hardware, signal);
     if (id !== loadId) return;
     mounted = sceneId;
     configureDragging();
-    viewport.update(state.qpos);
+    viewport.update(state.pose);
   } catch (error) {
     if (id !== loadId) return;
     console.warn("Interactive viewport:", error.message);
@@ -134,8 +137,9 @@ function configureDragging() {
 }
 function liveFrame(frame) {
   state.qpos = frame.qpos;
+  state.pose = frame.pose;
   state.cameras = frame.cameras;
-  if (mounted === state.scene_id) viewport.update(frame.qpos);
+  if (mounted === state.scene_id) viewport.update(frame.pose);
   sensors(frame.cameras);
   picture();
 }
@@ -371,7 +375,7 @@ function render() {
       : "Observation input";
   loadScene();
   sensors(state.cameras);
-  if (mounted === state.scene_id) viewport.update(state.qpos);
+  if (mounted === state.scene_id && !placing) viewport.update(state.pose);
   byId("orbit-hint").hidden = byId("input").value === "file";
   picture();
   controls();
@@ -386,6 +390,7 @@ function clearResult() {
 async function request(path, args) {
   if (busy || !state) return;
   busy = true;
+  placing = path === "place";
   clearInterval(timer);
   byId("status").textContent = "";
   controls();
@@ -425,6 +430,7 @@ async function request(path, args) {
     return false;
   } finally {
     busy = false;
+    placing = false;
     render();
   }
 }

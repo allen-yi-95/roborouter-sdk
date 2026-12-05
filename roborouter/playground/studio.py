@@ -9,6 +9,7 @@ from uuid import uuid4
 from ..contracts import MODELS
 from ..sdk import RoboRouter
 from .dream_so101 import DreamSO101
+from .render_scene import display_pose
 from .bench import Bench
 from .props import CATALOG, body_name, default_assets, selection
 from .hardware import HARDWARE, JointScene
@@ -143,12 +144,13 @@ class Studio:
             }
         else:
             cameras = self.scene.views()
-        return dict(qpos=data.qpos.tolist(), time=float(data.time), cameras=cameras)
+        return dict(qpos=data.qpos.tolist(), pose=display_pose(data), time=float(data.time), cameras=cameras)
 
     def view(self):
         return dict(
             hardware=self.hardware,
             qpos=self.physics()[1].qpos.tolist() if self.scene else [],
+            pose=display_pose(self.physics()[1]) if self.scene else None,
             engine=mujoco.__version__,
             scene_id=self.scene_id,
             assets=list(self.assets),

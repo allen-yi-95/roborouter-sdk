@@ -1,8 +1,7 @@
 // Render the authoritative Python scene in its native Z-up coordinate system.
-// WASM runs forward kinematics on streamed joint positions. Physics advances
-// only in the local worker that supplies the provider observations.
-import * as THREE from "/vendor/three.module.min.js";
-import { OrbitControls } from "/vendor/OrbitControls.js";
+// Sensor frames and display transforms come from the same native simulation.
+import * as THREE from "/vendor/three-0.180.0/three.module.min.js";
+import { OrbitControls } from "/vendor/three-0.180.0/OrbitControls.js";
 
 const canvas = document.querySelector("#orbit");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -16,9 +15,16 @@ const sun = new THREE.DirectionalLight(0xfff4db, 2.1);
 sun.position.set(1, -2, 4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left:-1.2, right:1.2, top:1.2, bottom:-1.2, near:.1, far:7 });
-sun.shadow.normalBias = .0006;
-sun.shadow.bias = -.00012;
+Object.assign(sun.shadow.camera, {
+  left: -1.2,
+  right: 1.2,
+  top: 1.2,
+  bottom: -1.2,
+  near: 0.1,
+  far: 7,
+});
+sun.shadow.normalBias = 0.0006;
+sun.shadow.bias = -0.00012;
 scene.add(sun);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 60);
 camera.up.set(0, 0, 1);
@@ -46,63 +52,79 @@ for (const name of ["wood-grain", "fruit-skin"]) {
   textures[name] = tex;
 }
 function surfaceMap(shape, material) {
-  const timber = ["dw_table","dw_wood","dw_maple"].includes(material);
-  const skin = ["dw_apple","dw_pear","dw_banana","dw_lemon","dw_pepper"].includes(material);
+  const timber = ["dw_table", "dw_wood", "dw_maple"].includes(material);
+  const skin = [
+    "dw_apple",
+    "dw_pear",
+    "dw_banana",
+    "dw_lemon",
+    "dw_pepper",
+  ].includes(material);
   if (!timber && !skin) return null;
   const scale = material === "dw_table" ? 3 : 12;
-  const positions = shape.attributes.position, normals = shape.attributes.normal;
+  const positions = shape.attributes.position,
+    normals = shape.attributes.normal;
   const coords = new Float32Array(positions.count * 2);
   for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
-    const top = Math.abs(normals.getZ(i)) > .65;
-    coords[i*2] = scale * (top || Math.abs(normals.getX(i)) < .65 ? x : y);
-    coords[i*2+1] = scale * (top ? y : z);
+    const x = positions.getX(i),
+      y = positions.getY(i),
+      z = positions.getZ(i);
+    const top = Math.abs(normals.getZ(i)) > 0.65;
+    coords[i * 2] = scale * (top || Math.abs(normals.getX(i)) < 0.65 ? x : y);
+    coords[i * 2 + 1] = scale * (top ? y : z);
   }
   shape.setAttribute("uv", new THREE.BufferAttribute(coords, 2));
   return textures[timber ? "wood-grain" : "fruit-skin"];
 }
-const worker = new Worker("/geometry-worker.js", { type: "module" });
-let epoch = 0,
-  objects = [],
-  pending;
-worker.onmessage = ({ data: msg }) => {
-  if (msg.epoch !== epoch) return;
-  if (msg.error) {
-    pending?.reject(Error(msg.error));
-    pending = null;
-    return;
+let objects = [],
+  bundles = new Map();
+async function fetchBundle(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw Error("Display meshes are unavailable");
+  const bytes = await response.arrayBuffer(),
+    header = new DataView(bytes);
+  const meshes = [];
+  for (let offset = 0; offset < bytes.byteLength; ) {
+    const nv = header.getUint32(offset, true),
+      nf = header.getUint32(offset + 4, true);
+    offset += 8;
+    const vertices = new Float32Array(bytes, offset, 3 * nv);
+    offset += vertices.byteLength;
+    const faces = new Uint32Array(bytes, offset, 3 * nf);
+    offset += faces.byteLength;
+    meshes.push({ vertices, faces });
   }
-  if (msg.geoms) {
-    for (const geom of msg.geoms) {
-      const shape = geometry(geom);
-      if (!shape) continue;
-      const rgba = geom.rgba;
-      const mesh = new THREE.Mesh(
-        shape,
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color().setRGB(...rgba.slice(0, 3), THREE.SRGBColorSpace),
-          map: surfaceMap(shape, geom.material),
-          roughness: geom.roughness > 0 ? geom.roughness : 0.62,
-          metalness: Math.max(0, geom.metallic),
-          transparent: rgba[3] < 1,
-          opacity: rgba[3],
-          side: THREE.DoubleSide,
-        }),
-      );
-      mesh.castShadow = geom.type !== 0;
-      mesh.receiveShadow = true;
-      mesh.userData.geom = geom.id;
-      objects.push([geom.id, mesh]);
-      scene.add(mesh);
-    }
-    pending?.resolve();
-    pending = null;
-  } else applyPose(msg.positions, msg.rotations);
-};
-worker.onerror = () => {
-  pending?.reject(Error("WASM worker unavailable"));
-  pending = null;
-};
+  return meshes;
+}
+
+function buildMeshes(geoms, groups) {
+  for (const geom of geoms) {
+    const buffers = groups[geom.group]?.[geom.mesh];
+    const shape = geometry({ ...geom, ...buffers });
+    if (!shape) continue;
+    const rgba = geom.rgba;
+    const mesh = new THREE.Mesh(
+      shape,
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setRGB(
+          ...rgba.slice(0, 3),
+          THREE.SRGBColorSpace,
+        ),
+        map: surfaceMap(shape, geom.material),
+        roughness: geom.roughness > 0 ? geom.roughness : 0.62,
+        metalness: Math.max(0, geom.metallic),
+        transparent: rgba[3] < 1,
+        opacity: rgba[3],
+        side: THREE.DoubleSide,
+      }),
+    );
+    mesh.castShadow = geom.type !== 0;
+    mesh.receiveShadow = true;
+    mesh.userData.geom = geom.id;
+    objects.push([geom.id, mesh]);
+    scene.add(mesh);
+  }
+}
 const transform = new THREE.Matrix4();
 
 function geometry({ type, size: [x, y, z], vertices, faces }) {
@@ -134,12 +156,21 @@ export function clear() {
     mesh.material.dispose();
   }
   objects = [];
-  pending?.reject(Error("Scene replaced"));
-  pending = null;
-  worker.postMessage({ type: "clear", epoch: ++epoch });
+  held = null;
+  controls.enabled = true;
 }
 
-export function mount(bytes, hardware) {
+export async function mount(description, hardware, signal) {
+  const loaded = await Promise.all(
+    Object.entries(description.bundles).map(async ([name, url]) => [
+      name,
+      url,
+      bundles.get(url) || (await fetchBundle(url, signal)),
+    ]),
+  );
+  if (signal.aborted) return;
+  bundles = new Map(loaded.map(([, url, meshes]) => [url, meshes]));
+
   clear();
   const ur = hardware === "ur5e";
   controls.target.set(
@@ -152,20 +183,17 @@ export function mount(bytes, hardware) {
     .copy(controls.target)
     .add(new THREE.Vector3(0.85, -1, 0.85).multiplyScalar(scale));
   controls.update();
-  return new Promise((resolve, reject) => {
-    pending = { resolve, reject };
-    worker.postMessage({ type: "mount", epoch, bytes }, [bytes]);
-  });
+  buildMeshes(
+    description.geoms,
+    Object.fromEntries(loaded.map(([name, , meshes]) => [name, meshes])),
+  );
 }
 
-export function update(qpos) {
-  worker.postMessage({ type: "pose", epoch, qpos });
-}
-
-function applyPose(positions, matrices) {
+export function update({ positions, rotations }) {
+  if (held) return;
   for (const [id, mesh] of objects) {
     mesh.position.fromArray(positions, 3 * id);
-    const r = matrices.subarray(9 * id, 9 * id + 9);
+    const r = rotations.slice(9 * id, 9 * id + 9);
     transform.set(
       r[0],
       r[1],
@@ -254,10 +282,15 @@ function release(e) {
   const { name, parts, delta } = held;
   held = null;
   controls.enabled = true;
-  for (const [mesh, start] of parts) mesh.position.copy(start);
-  draw();
-  if (e.type === "pointerup" && delta.lengthSq() > 1e-8)
+  if (e.type === "pointerup" && delta.lengthSq() > 1e-8) {
+    // Keep the released pose visible until request() renders the server's
+    // accepted pose or, on rejection, restores the last authoritative state.
     onDrop(name, [delta.x, delta.y]);
+  } else {
+    for (const [mesh, start] of parts) mesh.position.copy(start);
+    draw();
+  }
 }
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("lostpointercapture", release);

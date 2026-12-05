@@ -6,6 +6,7 @@ import io
 from pathlib import Path
 import tarfile
 import tempfile
+from threading import Lock
 
 import httpx
 
@@ -29,6 +30,9 @@ FILES = {
     "three.core.min.js": ("three", "build/three.core.min.js"),
     "OrbitControls.js": ("three", "examples/jsm/controls/OrbitControls.js"),
 }
+
+
+_locks = {name: Lock() for name in PACKAGES}
 
 
 @lru_cache(maxsize=2)
@@ -57,7 +61,9 @@ def package(name):
 
 
 def asset(name):
-    data = package(FILES[name][0])[name]
+    owner = FILES[name][0]
+    with _locks[owner]:
+        data = package(owner)[name]
     if name == "OrbitControls.js":
         data = data.replace(b"from 'three';", b"from './three.module.min.js';")
     return data
