@@ -17,6 +17,7 @@ function options(node, entries, current) {
   if (entries.some(([value]) => value === current)) node.value = current;
 }
 let observation = null;
+let observationIssue = "";
 function cameras() {
   if (byId("input").value !== "file") return state.cameras;
   const images = observation?.images || {};
@@ -36,6 +37,7 @@ function cameras() {
 async function loadObservation() {
   const current = ++generation;
   observation = null;
+  observationIssue = "Loading the observation…";
   clearResult();
   render();
   const f = byId("file").files[0];
@@ -59,13 +61,15 @@ async function loadObservation() {
       throw Error("The observation needs images and a state array.");
     if (current === generation) {
       observation = value;
+      observationIssue = "";
       byId("status").textContent = "";
       render();
     }
   } catch (e) {
-    if (current === generation)
-      byId("status").textContent =
-        e instanceof SyntaxError ? "The file is not valid JSON." : e.message;
+    if (current === generation) {
+      observationIssue = e instanceof SyntaxError ? "The file is not valid JSON. Choose another file." : e.message;
+      controls();
+    }
   }
 }
 function picture() {
@@ -118,35 +122,38 @@ function controls() {
         ? "Optional override"
         : "Enter your provider key";
   }
-  let hint = file
+  const hint = file
     ? "Send a recorded observation to the provider and inspect the returned actions."
     : live
       ? "One provider request per turn. Actions run in the local simulator."
       : "Preview motion locally without an API key.";
-  if (!supported) {
-    const compatible = file
-      ? hw.inference.map((k) => labels[k])
-      : [labels.script, ...(hw.live ? [labels[hw.live]] : [])];
-    hint = compatible.length
-      ? "Available here: " + compatible.join(" or ") + "."
-      : "This hardware has no recorded-observation adapter. Choose Simulation.";
-    if (!file && hw.inference.includes(model))
-      hint += " Choose Observation file to use this model.";
+  const reasons = [];
+  if (busy) {
+    reasons.push("Waiting for the current request to finish.");
+  } else if (!file && !state.active) {
+    reasons.push(state.turn >= 12
+      ? "All 12 turns are complete. Click Reset to start a new run."
+      : "This run has ended. Click Reset to start again.");
+  } else if (!supported) {
+    const modes = file ? hw.inference : [hw.live, "script"].filter(Boolean);
+    const choices = modes.map((id) => labels[id]).join(" or ");
+    const context = file ? "observation files" : "simulation";
+    let reason = labels[model] + " is unavailable for " + hw.name + " " + context + ". ";
+    reason += choices ? "Set Model to " + choices + "." : "Set Input to Simulation.";
+    if (!file && hw.inference.includes(model)) reason += " To use this model, set Input to Observation file.";
+    reasons.push(reason);
+  } else {
+    if (live && !byId("prompt").value.trim())
+      reasons.push("Enter a task in Instruction.");
+    if (live && !(connected || credential.configured || byId("key").value.trim()))
+      reasons.push("Enter a provider API key or set " + credential.env + " and restart the Playground.");
+    if (file && !observation)
+      reasons.push(observationIssue || "Choose an observation JSON file or select Use a synthetic example.");
   }
-  byId("compat").textContent = hint;
-  byId("run").textContent = busy
-    ? "Working…"
-    : file
-      ? "Predict actions"
-      : "Run one turn";
-  byId("run").disabled =
-    busy ||
-    !supported ||
-    (!file && !state.active) ||
-    (live &&
-      (!byId("prompt").value.trim() ||
-        !(connected || credential.configured || byId("key").value.trim()))) ||
-    (file && !observation);
+  byId("compat").textContent = supported ? hint : "";
+  byId("run-reason").textContent = reasons.join(" ");
+  byId("run").textContent = busy ? "Working…" : file ? "Predict actions" : "Run one turn";
+  byId("run").disabled = reasons.length > 0;
   document.body.classList.toggle("working", busy);
   const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
   const cli = byId("cli");
@@ -263,6 +270,7 @@ options(byId("model"), Object.entries(labels), "script");
 byId("camera").onchange = picture;
 function reset(hardware, seed) {
   generation++;
+  observationIssue = "";
   observation = null;
   clearKey();
   clearResult();
@@ -284,6 +292,7 @@ byId("layout").onchange = byId("reset").onclick = () =>
   reset(state.hardware, Number(byId("layout").value));
 byId("input").onchange = () => {
   generation++;
+  observationIssue = "";
   observation = null;
   byId("file").value = "";
   byId("example").checked = false;
@@ -296,6 +305,7 @@ byId("input").onchange = () => {
 };
 byId("model").onchange = () => {
   generation++;
+  observationIssue = "";
   observation = null;
   clearKey();
   clearResult();
@@ -341,8 +351,7 @@ fetch("/state")
     state = data;
     render();
   })
-  .catch(
-    () =>
-      (byId("placeholder").textContent =
-        "Could not load the local scene. Restart the Playground and refresh."),
-  );
+  .catch(() => {
+    byId("placeholder").textContent = "Scene unavailable.";
+    byId("run-reason").textContent = "Could not load the local scene. Restart the Playground and refresh.";
+  });
