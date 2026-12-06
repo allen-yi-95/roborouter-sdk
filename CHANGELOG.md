@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the current simulation turn available for manual retry when Dream-1 returns HTTP 503 before delivering actions.
+
 - Load compact, cacheable robot visuals independently of the full physics model. Keep dragged props at their released position while the simulation confirms placement.
 
 - Add a selectable, draggable pick-and-place library with seven objects and four open containers in all four simulated robot scenes. Render the shared prop geometry with material-specific finishes and shadows in the interactive overview.

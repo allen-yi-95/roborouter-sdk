@@ -65,15 +65,13 @@ class DreamSO101:
         self.limits = m.actuator_ctrlrange[self.actuators]
         self.grip_limit = float(m.actuator("gripper").ctrlrange[1])
 
-    def capture(self):
-        self.window.append(
-            tuple(
-                self.scene.image(cam, SIZE).split(",", 1)[1]
-                for cam in ("overhead", "wrist_cam")
-            )
+    def camera_pair(self):
+        return tuple(
+            self.scene.image(cam, SIZE).split(",", 1)[1]
+            for cam in ("overhead", "wrist_cam")
         )
 
-    def observation(self, prompt):
+    def observation(self, prompt, window):
         d = self.scene.data
         tool = d.site("dream_tcp")  # Fixed base is the world origin.
         opening = float(np.clip(d.joint("gripper").qpos[0] / self.grip_limit, 0, 1))
@@ -92,13 +90,14 @@ class DreamSO101:
             "state.left_eef_rot6": [1, 0, 0, 0, 1, 0],
             "state.left_grip": [1.0],
             "state.left_gripper": [1.0],
-            "video.overhead": [pair[0] for pair in self.window],
-            "video.wrist_r": [pair[1] for pair in self.window],
-            "video.wrist_l": [self.blank] * len(self.window),
+            "video.overhead": [pair[0] for pair in window],
+            "video.wrist_r": [pair[1] for pair in window],
+            "video.wrist_l": [self.blank] * len(window),
         }
 
     def turn(self, prompt):
-        self.capture()
+        window = self.window.copy()
+        window.append(self.camera_pair())
         reply = post(
             self.http,
             "get_action",
@@ -106,7 +105,7 @@ class DreamSO101:
                 "checkpoint": CHECKPOINT,
                 "session_id": self.session_id,
                 "reset": False,
-                "observation": self.observation(prompt),
+                "observation": self.observation(prompt, window),
             },
         )
         status = reply.get("status", {}).get("code", "")
@@ -120,12 +119,13 @@ class DreamSO101:
             raise ValueError("Missing Dream session")
         self.session_id = sid
         trajectory = targets(reply["actions"])
+        self.window = window
         frames = []
         for i, (pos, rot, opening) in enumerate(trajectory):
             self.move(pos, rot, opening)
             self.ticks += 1
             if self.ticks % 6 == 0 and i + 1 < len(trajectory):
-                self.capture()
+                self.window.append(self.camera_pair())
             if self.ticks % 3 == 0 or i + 1 == len(trajectory):
                 frames.append(self.scene.image(self.scene.camera, (640, 360)))
                 if self.scene.on_frame:

@@ -7,6 +7,7 @@ import numpy as np
 from uuid import uuid4
 
 from ..contracts import MODELS
+from ..http_models import UpstreamUnavailable
 from ..sdk import RoboRouter
 from .dream_so101 import DreamSO101
 from .render_scene import display_pose
@@ -217,6 +218,12 @@ class Studio:
             self.refresh()
             if not self.active:
                 self.close_dream()
+        except UpstreamUnavailable:
+            # Dream returned no action chunk. A manual retry can observe the
+            # same local scene, using the existing session after a completed turn.
+            if self.turn == 0:
+                self.close_dream()
+            raise
         except Exception:
             self.close_dream()
             self.active = False

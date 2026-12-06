@@ -427,6 +427,13 @@ async function request(path, args) {
       const res = await fetch("/state");
       if (res.ok) state = await res.json();
     } catch {}
+    if (e.message === "upstream_http_503") {
+      const provider = labels[args.model] || "The model provider";
+      const next = path === "step" && state.active
+        ? "The scene is saved. Try Run one turn again shortly."
+        : "Try again shortly.";
+      byId("status").textContent = provider + " is temporarily unavailable (HTTP 503). " + next;
+    }
     return false;
   } finally {
     busy = false;
