@@ -84,15 +84,19 @@ roborouter playground
 
 Select hardware, then choose a model and input. **Simulation** renders local MuJoCo physics. Offline mode uses scripted motion. A live turn sends simulated observations to your provider and applies the returned actions. **Observation file** accepts an SDK observation JSON or generates a synthetic example and shows predicted actions, channels, frame and units. File predictions do not move the simulator.
 
-| Hardware | Local simulation | Live simulation model | Observation file |
-| --- | --- | --- | --- |
-| UR5e + Robotiq 2F-85 | Single arm, fruit and dishes | Poke-Aurora (single-arm endpoint) | Poke-Aurora |
-| SO-101 | Single arm, apple and plate | Dream-1 | — |
-| I²RT YAM | Dual arm, apple and plate | Dream-1 | Dream-1 |
-| Franka Research 3 | Seven-axis arm, apple and plate | — | WALL with a matching Franka observation |
-| Dexmal Mirror DOS-W1 | — | — | DM0.5 |
+Choose hardware and model independently. Every simulated arm can run all four provider policies. **Recommended** identifies an established pairing. Other combinations use experimental mappings, and grasp performance depends on the policy and scene. In observation-file mode only the selected model's data contract matters.
 
-The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The Playground’s live Poke controller uses the UR5e scene.
+| Hardware | Local scene | Recommended configuration |
+| --- | --- | --- |
+| UR5e + Robotiq 2F-85 | Single arm and gripper | Poke-Aurora |
+| SO-101 | Five-axis arm and gripper | Dream-1 |
+| I²RT YAM | Dual arm and grippers | Dream-1 |
+| Franka Research 3 | Bare flange with a simulated wrist camera; gripper commands have no effect | WALL with a matching **recorded observation** |
+| Dexmal Mirror DOS-W1 | Recorded observations only | DM0.5 |
+
+Experimental Poke runs use a single wrist view, align the starting TCP to [Poke’s task-frame Home](https://developers.pokebot.com/docs/roboapi/latest/calibration), then apply Cartesian targets with bounded inverse kinematics at 30 Hz. WALL uses base-frame Cartesian targets at 15 Hz. Both drive the right arm on YAM. Cross-hardware joint experiments map the first six joints by index, pad missing inputs with zeros, and hold extra joints. A missing arm gets a black wrist view and its outputs are ignored. For DM0.5 the experimental bridge interprets joint targets as radians and uses a reference 0–0.08 m gripper span at 30 Hz; these are simulation assumptions, not a Mirror calibration.
+
+The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. UR5e retains its calibrated Poke controller.
 
 The interactive overview uses Three.js with poses from the native MuJoCo 4.1.0 simulation. It loads compact display meshes and reuses the robot geometry when the tabletop changes. Drag the background to orbit, scroll or pinch to zoom, and drag objects or containers before turn one to change the starting layout. Camera thumbnails stream from the same local Python simulation during each turn. While a provider is thinking, the cameras hold the last physical state. First use downloads the checksum-verified Three.js package to the local asset cache.
 

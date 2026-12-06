@@ -59,13 +59,13 @@ class StudioTests(unittest.TestCase):
             self.assertNotIn("test-dream", json.dumps(s.view()))
             self.assertEqual(s.turn, 1)
 
-    def test_file_predictions_are_scoped_to_provider_and_never_step_the_scene(self):
+    def test_file_predictions_use_model_contract_independent_of_scene(self):
         s = self.studio
         for hardware, model in (
-            ("ur5e", "poke-aurora"),
-            ("yam", "dream-1"),
-            ("fr3", "wall-oss-1.0"),
-            ("mirror", "dm05"),
+            ("mirror", "poke-aurora"),
+            ("fr3", "dream-1"),
+            ("yam", "wall-oss-1.0"),
+            ("so101", "dm05"),
         ):
             s.reset(hardware, 0)
             before = s.view()["cameras"]
@@ -83,9 +83,9 @@ class StudioTests(unittest.TestCase):
         s.reset("so101", 0)
         with patch("roborouter.playground.studio.RoboRouter") as sdk:
             with self.assertRaises(ValueError):
-                s.step("poke-aurora", "hold", "test-key")
+                s.step("unknown-policy", "hold", "test-key")
             with self.assertRaises(ValueError):
-                s.predict("dm05", "hold", {}, "test-key")
+                s.predict("unknown-policy", "hold", {}, "test-key")
             sdk.assert_not_called()
 
 

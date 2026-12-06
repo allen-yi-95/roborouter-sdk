@@ -242,9 +242,12 @@ function controls() {
     model = byId("model").value;
   const file = byId("input").value === "file",
     live = model !== "script";
-  const supported = file
-    ? hw.inference.includes(model)
-    : hw.scene && (!live || hw.live === model);
+  const supported = file ? live : hw.scene;
+  for (const option of byId("hardware").options) {
+    const choice = state.hardware_options[option.value];
+    const recommended = file ? choice.observation_model === model : choice.scene && choice.recommended.includes(model);
+    option.textContent = choice.name + (recommended ? " · Recommended" : "");
+  }
   const locked = !file && !!state.model;
   byId("credentials").hidden = !live;
   byId("variant-label").hidden = model !== "poke-aurora";
@@ -290,13 +293,7 @@ function controls() {
       ? "All 12 turns are complete. Click Reset to start a new run."
       : "This run has ended. Click Reset to start again.");
   } else if (!supported) {
-    const modes = file ? hw.inference : [hw.live, "script"].filter(Boolean);
-    const choices = modes.map((id) => labels[id]).join(" or ");
-    const context = file ? "observation files" : "simulation";
-    let reason = labels[model] + " is unavailable for " + hw.name + " " + context + ". ";
-    reason += choices ? "Set Model to " + choices + "." : "Set Input to Simulation.";
-    if (!file && hw.inference.includes(model)) reason += " To use this model, set Input to Observation file.";
-    reasons.push(reason);
+    reasons.push(file ? "Choose a provider model for prediction." : "Choose an observation file for this hardware.");
   } else {
     if (live && !byId("prompt").value.trim())
       reasons.push("Enter a task in Instruction.");
@@ -305,7 +302,14 @@ function controls() {
     if (file && !observation)
       reasons.push(observationIssue || "Choose an observation JSON file or select Use a synthetic example.");
   }
-  byId("compat").textContent = supported ? hint : "";
+  let transferHint = "";
+  if (!file && live && !hw.recommended.includes(model)) {
+    transferHint = "Experimental mapping. ";
+    if (state.hardware === "fr3") transferHint += "This scene moves the flange only. ";
+    if (state.hardware === "yam" && ["poke-aurora","wall-oss-1.0"].includes(model))
+      transferHint += "Controls the right arm. ";
+  }
+  byId("compat").textContent = supported ? transferHint + hint : "";
   byId("run-reason").textContent = reasons.join(" ");
   byId("continuous").hidden = file;
   byId("continuous").disabled = reasons.length > 0 || continuous;
@@ -350,7 +354,7 @@ function render() {
   byId("layout").value = String(state.seed);
   if (!hw.scene) {
     byId("input").value = "file";
-    if (byId("model").value === "script") byId("model").value = hw.inference[0];
+    if (byId("model").value === "script") byId("model").value = hw.recommended[0] || "dream-1";
   }
   if (state.model && byId("input").value === "scene") {
     byId("model").value = state.model;
@@ -459,8 +463,8 @@ byId("hardware").onchange = () => {
   const hw = byId("hardware").value;
   if (hw === "mirror") {
     byId("input").value = "file";
-    byId("model").value = "dm05";
-  } else {
+    if (byId("model").value === "script") byId("model").value = "dm05";
+  } else if (!state.hardware_options[state.hardware].scene) {
     byId("input").value = "scene";
   }
   reset(hw, Number(byId("layout").value));
@@ -477,7 +481,7 @@ byId("input").onchange = () => {
   clearResult();
   const hw = state.hardware_options[state.hardware];
   if (byId("input").value === "file" && byId("model").value === "script")
-    byId("model").value = hw.inference[0] || "dream-1";
+    byId("model").value = hw.observation_model || hw.recommended[0] || "dream-1";
   render();
 };
 byId("model").onchange = () => {

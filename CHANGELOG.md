@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select hardware independently of model, with recommended pairings and experimental simulator mappings. Recorded observation prediction uses the selected model’s contract on any hardware profile.
+
 - Keep the current simulation turn available for manual retry when Dream-1 returns HTTP 503 before delivering actions.
 
 - Load compact, cacheable robot visuals independently of the full physics model. Keep dragged props at their released position while the simulation confirms placement.

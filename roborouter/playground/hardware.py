@@ -12,33 +12,37 @@ from .tabletop import jpeg
 from .props import CATALOG, add_props, default_assets
 
 
-# The inference column is the SDK's supported observation contract. Only live
-# pairs have an action adapter from the provider to the local scene.
+# Recommendations describe tested configurations, never permissions.
 HARDWARE = {
     "ur5e": {
         "name": "UR5e · Robotiq 2F-85",
         "scene": True,
-        "live": "poke-aurora",
-        "inference": ["poke-aurora"],
+        "recommended": ["poke-aurora"],
+        "observation_model": "poke-aurora",
     },
-    "so101": {"name": "SO-101", "scene": True, "live": "dream-1", "inference": []},
+    "so101": {
+        "name": "SO-101",
+        "scene": True,
+        "recommended": ["dream-1"],
+        "observation_model": None,
+    },
     "yam": {
         "name": "I²RT YAM · dual arm",
         "scene": True,
-        "live": "dream-1",
-        "inference": ["dream-1"],
+        "recommended": ["dream-1"],
+        "observation_model": "dream-1",
     },
     "fr3": {
         "name": "Franka Research 3",
         "scene": True,
-        "live": None,
-        "inference": ["wall-oss-1.0"],
+        "recommended": [],
+        "observation_model": "wall-oss-1.0",
     },
     "mirror": {
         "name": "Dexmal Mirror DOS-W1",
         "scene": False,
-        "live": None,
-        "inference": ["dm05"],
+        "recommended": ["dm05"],
+        "observation_model": "dm05",
     },
 }
 ASSETS = {
@@ -80,6 +84,13 @@ class JointScene:
                     pos=[-0.0097, -0.0002, -0.09653],
                     quat=[0, 0, 1, 0],
                     group=4,
+                )
+            if hardware == "fr3":
+                arm.body("fr3_link7").add_camera(
+                    name="transfer_wrist",
+                    pos=[0.035, 0, 0.065],
+                    quat=[0, 1, 0, 0],
+                    fovy=90,
                 )
             if side:
                 arm.body("link_6").add_camera(
@@ -130,9 +141,9 @@ class JointScene:
         rng = np.random.default_rng(seed)
         for key in self.assets:
             adr = m.jnt_qposadr[m.body(key).jntadr[0]]
-            d.qpos[adr:adr+7] = m.qpos0[adr:adr+7]
+            d.qpos[adr : adr + 7] = m.qpos0[adr : adr + 7]
             if seed and CATALOG[key].kind == "object":
-                d.qpos[adr:adr+2] += rng.uniform(-.008, .008, 2)
+                d.qpos[adr : adr + 2] += rng.uniform(-0.008, 0.008, 2)
         mujoco.mj_forward(m, d)
         mujoco.mj_step(m, d, nstep=120)
         mujoco.mj_forward(m, d)
@@ -152,6 +163,8 @@ class JointScene:
                 views[side + "_wrist"] = self.image(side + "_wrist")
         if self.hardware == "so101":
             views["wrist"] = self.image("wrist_cam")
+        if self.hardware == "fr3":
+            views["wrist"] = self.image("transfer_wrist")
         return views
 
     def offline_turn(self, turn):

@@ -19,6 +19,7 @@ def tabletop_model(ids):
     world = root.find("worldbody")
     world.remove(world.find("body[@name='red_block']"))
     world.remove(world.find("geom[@name='target']"))
+    ET.SubElement(world, "camera", name="transfer_overhead", pos="0 -.52 .95", xyaxes="1 0 0 0 1 0", fovy="55")
     add_props(root, "ur5e", ids)
     return mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
 
