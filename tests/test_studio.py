@@ -28,6 +28,18 @@ class StudioTests(unittest.TestCase):
         s.reset("mirror", 0)
         self.assertFalse(s.view()["cameras"])
 
+    def test_reference_hardware_can_be_selected_without_a_simulator(self):
+        for hw in ("mirror", "openyam", "maker-arm", "metal-arm", "rebot-b601-dm", "openarm-2"):
+            with self.subTest(hardware=hw):
+                self.studio.reset(hw, 0)
+                view = self.studio.view()
+                self.assertEqual(view["hardware"], hw)
+                self.assertEqual(view["assets"], [])
+                self.assertFalse(view["hardware_options"][hw]["scene"])
+                self.assertEqual(set(view["models"]), set(MODELS))
+                self.assertIsNone(view["model"])
+                self.assertFalse(view["cameras"])
+
     def test_run_budget_is_shared_with_ur_bench(self):
         s = self.studio
         for invalid in (0, -1, 2.5, True):

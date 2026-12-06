@@ -54,8 +54,6 @@ MATERIALS = {
 
 
 def default_assets(hardware):
-    if hardware == "mirror":
-        return ()
     if hardware == "ur5e":
         return ("apple", "pear", "banana", "plate", "bowl")
     return ("apple", "plate")

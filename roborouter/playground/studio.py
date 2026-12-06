@@ -37,11 +37,12 @@ class Studio:
             or not 0 <= seed < 10
         ):
             raise ValueError("Unknown hardware or layout")
-        ids = (
-            (self.assets if hardware == self.hardware else default_assets(hardware))
-            if assets is None
-            else selection(assets)
-        )
+        if assets is not None:
+            ids = selection(assets)
+        elif hardware == self.hardware:
+            ids = self.assets
+        else:
+            ids = default_assets(hardware) if HARDWARE[hardware]["scene"] else ()
         if ids and not HARDWARE[hardware]["scene"]:
             raise ValueError("This hardware has no local scene")
         if hardware != self.hardware or ids != self.assets:

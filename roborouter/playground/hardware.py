@@ -44,6 +44,16 @@ HARDWARE = {
         "recommended": ["dm05"],
         "observation_model": "dm05",
     },
+    **{
+        profile: {"name": name, "scene": False, "recommended": ["dream-1"], "observation_model": None}
+        for profile, name in (
+            ("openyam", "Anvil Robotics OpenYAM"),
+            ("maker-arm", "MakerMods Maker Arm"),
+            ("metal-arm", "MakerMods Metal Arm"),
+            ("rebot-b601-dm", "Seeed Studio reBot B601-DM"),
+            ("openarm-2", "Enactic OpenArm 2.0"),
+        )
+    },
 }
 ASSETS = {
     "so101": ("robotstudio_so101", "so101.xml"),

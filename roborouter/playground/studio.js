@@ -19,6 +19,7 @@ function options(node, entries, current) {
   );
   if (entries.some(([value]) => value === current)) node.value = current;
 }
+let preferredInput = "scene";
 let observation = null;
 let observationIssue = "";
 function cameras() {
@@ -245,10 +246,9 @@ function controls() {
   const supported = file ? live : hw.scene;
   for (const option of byId("hardware").options) {
     const choice = state.hardware_options[option.value];
-    const recommended = file ? choice.observation_model === model : choice.scene && choice.recommended.includes(model);
-    option.textContent = choice.name + (recommended ? " · Recommended" : "");
+    const recommended = file ? choice.observation_model === model : choice.recommended.includes(model);
+    option.textContent = choice.name + (choice.scene ? "" : " · Observation only") + (recommended ? " · Recommended" : "");
   }
-  byId("dream-hardware").hidden = model !== "dream-1";
   const locked = !file && !!state.model;
   const limitInput = byId("turn-limit");
   if (state.turn) limitInput.value = state.max_turns;
@@ -269,7 +269,7 @@ function controls() {
   byId("key").disabled = busy || connected;
   byId("prompt").disabled = byId("variant").disabled = busy || locked;
   byId("file").disabled = busy || byId("example").checked;
-  byId("example").disabled = busy;
+  byId("example").disabled = busy || !live;
   byId("stop").hidden = file;
   byId("stop").textContent = continuous ? (stopping ? "Stopping…" : "Stop") : "End session";
   byId("stop").disabled = continuous ? stopping : busy || !state.active || !state.turn;
@@ -361,10 +361,7 @@ function render() {
     state.hardware,
   );
   byId("layout").value = String(state.seed);
-  if (!hw.scene) {
-    byId("input").value = "file";
-    if (byId("model").value === "script") byId("model").value = hw.recommended[0] || "dream-1";
-  }
+  byId("input").value = hw.scene ? preferredInput : "file";
   if (state.model && byId("input").value === "scene") {
     byId("model").value = state.model;
     if (state.model !== "script") byId("prompt").value = state.prompt;
@@ -470,12 +467,6 @@ function reset(hardware, seed) {
 }
 byId("hardware").onchange = () => {
   const hw = byId("hardware").value;
-  if (hw === "mirror") {
-    byId("input").value = "file";
-    if (byId("model").value === "script") byId("model").value = "dm05";
-  } else if (!state.hardware_options[state.hardware].scene) {
-    byId("input").value = "scene";
-  }
   reset(hw, Number(byId("layout").value));
 };
 byId("layout").onchange = byId("reset").onclick = () =>
@@ -488,9 +479,7 @@ byId("input").onchange = () => {
   byId("example").checked = false;
   clearKey();
   clearResult();
-  const hw = state.hardware_options[state.hardware];
-  if (byId("input").value === "file" && byId("model").value === "script")
-    byId("model").value = hw.observation_model || hw.recommended[0] || "dream-1";
+  preferredInput = byId("input").value;
   render();
 };
 byId("model").onchange = () => {

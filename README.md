@@ -94,7 +94,7 @@ Choose hardware and model independently. Every simulated arm can run all four pr
 | Franka Research 3 | Bare flange with a simulated wrist camera; gripper commands have no effect | WALL with a matching **recorded observation** |
 | Dexmal Mirror DOS-W1 | Recorded observations only | DM0.5 |
 
-Dream Labs also demonstrates **Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM and Enactic OpenArm 2.0**. The Playground lists these under Dream-1’s hardware guide. These additional profiles are references without bundled physics scenes. [Dream Labs demonstrations](https://dreamlabs.ai/research/dream-1/)
+Dream Labs also demonstrates **Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM and Enactic OpenArm 2.0**. All five appear in the Hardware selector for every model. Choose Observation file to inspect predictions using the selected model’s observation and action format. These profiles have no bundled physics scenes. [Dream Labs demonstrations](https://dreamlabs.ai/research/dream-1/)
 
 Experimental Poke runs use a single wrist view, align the starting TCP to [Poke’s task-frame Home](https://developers.pokebot.com/docs/roboapi/latest/calibration), then apply Cartesian targets with bounded inverse kinematics at 30 Hz. WALL uses base-frame Cartesian targets at 15 Hz. Both drive the right arm on YAM. Cross-hardware joint experiments map the first six joints by index, pad missing inputs with zeros, and hold extra joints. A missing arm gets a black wrist view and its outputs are ignored. For DM0.5 the experimental bridge interprets joint targets as radians and uses a reference 0–0.08 m gripper span at 30 Hz; these are simulation assumptions, not a Mirror calibration.
 
