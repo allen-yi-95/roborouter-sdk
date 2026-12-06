@@ -6,6 +6,7 @@ from unittest.mock import patch
 from examples.make_observation import make_observation
 from roborouter.contracts import MODELS, validate
 from roborouter.playground.studio import Studio
+from roborouter.playground.profiles import HARDWARE
 from roborouter.sdk import Prediction
 
 
@@ -17,16 +18,39 @@ class StudioTests(unittest.TestCase):
     def test_hardware_profiles_render_distinct_physics_and_replay(self):
         s = self.studio
         initial = set()
-        for hardware in ("ur5e", "so101", "yam", "fr3"):
+        for hardware in HARDWARE:
             s.reset(hardware, 2)
             overview = s.view()["cameras"]["overview"]
             initial.add(overview)
             s.step("script", "Preview motion")
             self.assertTrue(s.view()["frames"])
             self.assertNotEqual(overview, s.view()["cameras"]["overview"])
-        self.assertEqual(len(initial), 4)
-        s.reset("mirror", 0)
-        self.assertFalse(s.view()["cameras"])
+        self.assertEqual(len(initial), len(HARDWARE))
+
+    def test_only_specific_provider_contracts_have_recommendations(self):
+        pairs = {(hw, m) for hw, spec in HARDWARE.items() for m in spec["recommended"]}
+        self.assertEqual(pairs, {("mirror", "dm05"), ("fr3", "wall-oss-1.0")})
+
+    def test_run_budget_is_shared_with_ur_bench(self):
+        s = self.studio
+        for invalid in (0, -1, 2.5, True):
+            with self.subTest(limit=invalid), self.assertRaisesRegex(ValueError, "positive whole number"):
+                s.step("script", "Preview", max_turns=invalid)
+        with patch.object(s.scene.sim, "tick", return_value=s.scene.frame):
+            s.step("script", "Preview", max_turns=73)
+            with self.assertRaisesRegex(ValueError, "Reset"):
+                s.step("script", "Preview", max_turns=15)
+            for _ in range(71):
+                s.step("script", "Preview")
+            self.assertTrue(s.active)
+            s.step("script", "Preview")
+        self.assertEqual(s.turn, 73)
+        self.assertFalse(s.active)
+        self.assertFalse(s.scene.active)
+        with self.assertRaisesRegex(ValueError, "Reset"):
+            s.step("script", "Preview")
+        s.reset("ur5e", 0)
+        self.assertEqual(s.view()["max_turns"], 12)
 
     def test_dual_yam_observation_order_and_action_application(self):
         s = self.studio
@@ -59,13 +83,13 @@ class StudioTests(unittest.TestCase):
             self.assertNotIn("test-dream", json.dumps(s.view()))
             self.assertEqual(s.turn, 1)
 
-    def test_file_predictions_are_scoped_to_provider_and_never_step_the_scene(self):
+    def test_file_predictions_use_model_contract_independent_of_scene(self):
         s = self.studio
         for hardware, model in (
-            ("ur5e", "poke-aurora"),
-            ("yam", "dream-1"),
-            ("fr3", "wall-oss-1.0"),
-            ("mirror", "dm05"),
+            ("mirror", "poke-aurora"),
+            ("fr3", "dream-1"),
+            ("yam", "wall-oss-1.0"),
+            ("so101", "dm05"),
         ):
             s.reset(hardware, 0)
             before = s.view()["cameras"]
@@ -83,9 +107,9 @@ class StudioTests(unittest.TestCase):
         s.reset("so101", 0)
         with patch("roborouter.playground.studio.RoboRouter") as sdk:
             with self.assertRaises(ValueError):
-                s.step("dream-1", "hold", "test-key")
+                s.step("unknown-policy", "hold", "test-key")
             with self.assertRaises(ValueError):
-                s.predict("dm05", "hold", {}, "test-key")
+                s.predict("unknown-policy", "hold", {}, "test-key")
             sdk.assert_not_called()
 
 

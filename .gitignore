@@ -8,3 +8,4 @@ dist/
 !.env.example
 observation.json
 outputs/
+MUJOCO_LOG.TXT

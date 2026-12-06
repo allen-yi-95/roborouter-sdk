@@ -335,3 +335,24 @@ main {
 .controls .sample input {
   width: auto;
 }
+
+#orbit { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+#orbit:active { cursor:grabbing; }
+.sensors { display:flex; gap:8px; padding:8px 12px; border-top:1px solid var(--line); }
+.sensors figure { flex:1; min-width:0; max-width:200px; margin:0; }
+.sensors img { width:100%; aspect-ratio:16/9; display:block; border-radius:4px; }
+.sensors figcaption { margin-top:3px; color:var(--muted); font:11px var(--mono); }
+.viewfoot { flex-wrap:wrap; }
+
+#library { margin:0; padding:12px 14px; border:0; border-top:1px solid var(--line); border-radius:0; }
+#library summary { font-size:14px; }
+#asset-count { margin-left:8px; font:11px var(--mono); color:var(--muted); }
+#asset-groups fieldset { margin:12px 0 0; border:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(78px,1fr)); gap:6px; }
+#asset-groups legend { padding:0 0 5px; font-size:12px; font-weight:650; }
+#asset-groups label { position:relative; display:flex; flex-direction:column; align-items:center; gap:3px; padding:0 0 5px; background:var(--white); border:1px solid var(--line); border-radius:5px; overflow:hidden; cursor:pointer; font-size:11px; }
+#asset-groups label:has(:checked) { border-color:var(--green); box-shadow:inset 0 0 0 1px var(--green); }
+#asset-groups label:focus-within { outline:2px solid var(--green); outline-offset:1px; }
+#asset-groups input { position:absolute; top:4px; right:4px; margin:0; accent-color:var(--green); }
+#asset-groups img { width:100%; aspect-ratio:1.8; object-fit:cover; }
+.asset-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; }
+.asset-actions button { flex-shrink:0; font-size:12px; }

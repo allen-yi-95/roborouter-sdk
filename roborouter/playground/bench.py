@@ -10,11 +10,11 @@ POKE_KEY_ENV = MODELS["poke-aurora"].env
 
 
 class Bench:
-    def __init__(self, factory=PokeSession):
-        self.sim = Tabletop()
+    def __init__(self, factory=PokeSession, *, assets=None):
+        self.sim = Tabletop(assets)
         self.factory = factory
         self.session = None
-        self.active = True
+        self.max_turns = 12
         self.reset(0)
 
     def close_session(self):
@@ -35,7 +35,7 @@ class Bench:
         self.active = True
 
     def step(self, mode, prompt, *, api_key=None, provider_model=None):
-        if not self.active or self.turn >= 12:
+        if not self.active or self.turn >= self.max_turns:
             raise ValueError("Reset the scene to start a new run.")
         if mode not in ("script", "poke") or not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 1024:
             raise ValueError("Choose a mode and enter a short instruction.")
@@ -59,7 +59,7 @@ class Bench:
             if self.session:
                 self.session.acknowledge(len(actions))
             self.turn += 1
-            if self.turn >= 12:
+            if self.turn >= self.max_turns:
                 self.stop()
         except Exception:
             self.active = False

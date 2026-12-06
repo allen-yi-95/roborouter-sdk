@@ -84,19 +84,36 @@ roborouter playground
 
 Select hardware, then choose a model and input. **Simulation** renders local MuJoCo physics. Offline mode uses scripted motion. A live turn sends simulated observations to your provider and applies the returned actions. **Observation file** accepts an SDK observation JSON or generates a synthetic example and shows predicted actions, channels, frame and units. File predictions do not move the simulator.
 
-| Hardware | Local simulation | Live simulation model | Observation file |
-| --- | --- | --- | --- |
-| UR5e + Robotiq 2F-85 | Single arm, fruit and dishes | Poke-Aurora (single-arm endpoint) | Poke-Aurora |
-| SO-101 | Single arm, apple and plate | — | — |
-| I²RT YAM | Dual arm, apple and plate | Dream-1 | Dream-1 |
-| Franka Research 3 | Seven-axis arm, apple and plate | — | WALL with a matching Franka observation |
-| Dexmal Mirror DOS-W1 | — | — | DM0.5 |
+Hardware, model and input are independent. Every hardware option offers local simulation and recorded observations with every provider. **Recommended** marks a hardware-specific API contract: the current DM0.5 endpoint requests Mirror, and the WALL endpoint requests Franka. You may still try either on any simulated arm. Poke and Dream have no hardware recommendation label.
 
-The Dream-1 scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. [Dream Labs](https://dreamlabs.ai/research/dream-1/) also reports SO-101 evaluations. The bundled SO-101 scene supports offline motion. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The Playground’s live Poke controller uses the UR5e scene.
+| Hardware | Local simulation |
+| --- | --- |
+| UR5e + Robotiq 2F-85 | Arm and parallel gripper |
+| SO-101 | Five-axis arm and gripper |
+| I²RT YAM | Dual arm and grippers |
+| Franka Research 3 | Franka Hand parallel gripper (80 mm opening) and wrist camera |
+| Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM, Enactic OpenArm 2.0 | Dual-arm joint chains with simplified links, parallel grippers and wrist cameras |
+| Dexmal Mirror DOS-W1 | Approximate fixed-base dual-arm scene with the published six-axis limits and nominal reach |
 
-Enter the selected provider’s API key in the password field or set its environment variable before launch. Entered keys stay in browser/process memory, and changing models or resetting clears the input. Each live turn and each file prediction uses the selected provider account. For Poke, use the single-arm provider model ID available on your account.
+The five simplified arm chains use joint transforms and limits from the `dream_ik/assets` kinematic descriptions in Dream Labs’ `dreamlabs` 1.0.47 distribution. The simulated mounts, masses, contacts, servos, cameras and grippers are approximations. The Mirror scene uses the published 647 mm arm reach and joint limits with estimated link dimensions. These scenes exercise model I/O and motion in simulation. [Dream Labs hardware demonstrations](https://dreamlabs.ai/research/dream-1/) · [Dexmal Mirror specifications](https://dev.dexmal.com/product/dos-w1)
 
-The Playground downloads pinned [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) assets on first use and verifies their SHA-256 hashes. On headless Linux, install Mesa OSMesa and set both `MUJOCO_GL=osmesa` and `PYOPENGL_PLATFORM=osmesa`. To preview the SO-101 locally from the CLI:
+Dream-1 on these six scenes accepts each arm's measured tool pose and three camera views. The simulator converts both predicted tool trajectories to arm-specific joints with damped inverse kinematics. The mobile base is fixed during tabletop tasks.
+
+Experimental Poke runs use a single wrist view, align the starting TCP to [Poke’s task-frame Home](https://developers.pokebot.com/docs/roboapi/latest/calibration), then apply Cartesian targets with bounded inverse kinematics at 30 Hz. WALL uses base-frame Cartesian targets at 15 Hz. Both drive the right arm in dual-arm scenes. Cross-hardware joint experiments map the first six joints by index, pad missing inputs with zeros, and hold extra joints. A missing arm gets a black wrist view and its outputs are ignored. For DM0.5 the experimental bridge interprets joint targets as radians and uses a reference 0–0.08 m gripper span at 30 Hz; these are simulation assumptions, not a Mirror calibration.
+
+The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The UR5e scene follows the [Poke single-arm hardware specification](https://developers.pokebot.com/docs/roboapi/latest/hardware). Its parallel-lock linkage and wide-angle wrist image are simulated approximations. A physical installation requires its own Home and three-point calibration.
+
+The interactive overview uses Three.js with poses from the native MuJoCo 4.1.0 simulation. It loads compact display meshes and reuses the robot geometry when the tabletop changes. Drag the background to orbit, scroll or pinch to zoom, and drag objects or containers before turn one to change the starting layout. Camera thumbnails stream from the same local Python simulation during each turn. While a provider is thinking, the cameras hold the last physical state. First use downloads the checksum-verified Three.js package to the local asset cache.
+
+In **Tabletop assets**, select any combination of seven objects and four destinations, then choose **Apply selection** to start a fresh layout. Drag each prop in the overview before the first turn. The library includes an apple, pear, banana, lemon, bell pepper, tomato tin and wooden block, with a dinner plate, stoneware bowl, serving tray and produce crate. For example, run `roborouter run --hardware so101 --assets lemon can tray --mode script` to preview the same selection locally.
+
+The robot meshes come from MuJoCo Menagerie. Datumwell authors the tabletop props procedurally in [props.py](roborouter/playground/props.py). The browser and sensor cameras use the same geometry and poses. Vessels have separate floors and walls so objects can land inside them. The gallery thumbnails are renders of the actual assets.
+
+In Simulation, **Run** continues from the current turn until the selected turn limit (a positive whole number, default 12). **Run one turn** advances once. **Stop** finishes the in-flight turn and ends the session. A failed request stops the loop without a retry.
+
+Leave the API key field blank to use the selected provider’s environment variable from the shell that launched the Playground. Enter a key to override it for this run. Entered keys stay in browser/process memory, and changing models or resetting clears the input. Each live turn and each file prediction uses the selected provider account. For Poke, use the single-arm provider model ID available on your account.
+
+The Playground downloads pinned [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) assets on first use and verifies their SHA-256 hashes. On headless Linux, install Mesa OSMesa and set both `MUJOCO_GL=osmesa` and `PYOPENGL_PLATFORM=osmesa`. To run a live SO-101 grasp with your Dream Labs key, set `DREAM1_API_KEY` and run `roborouter run --hardware so101 --mode dream-1 --turns 12 --prompt "Pick up the red apple."`. To preview offline:
 
 ```sh
 roborouter run --hardware so101 --mode script --layout 1 --turns 1
@@ -104,6 +121,16 @@ roborouter run --hardware so101 --mode script --layout 1 --turns 1
 
 <details>
 <summary>What was validated in v0.1.0?</summary>
+
+### Recorded Dream-1 pick-and-place
+
+A dual YAM picked up an orange and released it into a bowl in the Dream Labs reference scene. The first 12 Dream-1 responses controlled the grasp. From that recorded grasp a fresh session supplied four more responses for placement. During transport the simulator capped the left gripper opening at 0.39 while the fruit was more than 5.8 cm horizontally from the bowl center. All arm targets came from Dream-1. A comparison without grip retention dropped the fruit on the table.
+
+Replay the same actions and check the physics locally. Install the Playground dependencies and supply the `dream_examples/yam_mujoco` directory (including assets) from Dream Labs’ `dreamlabs` 1.0.47 distribution. The replay runs offline in the provider’s reference scene and checks finger contact, lift, release and settling.
+
+```bash
+python examples/replay_dream_pick_place.py /path/to/dream_examples/yam_mujoco
+```
 
 In one live Poke run on layout 1, the model returned 480 actions over 12 turns. The apple moved and finished off the plate. Separately, a synthetic observation sent to each live API returned 48×14 actions for Dream-1, 50×14 for DM0.5 and 32×8 for WALL. Those three adapters are available in Python and the CLI. The v0.1.0 tabletop run used the Poke adapter.
 
