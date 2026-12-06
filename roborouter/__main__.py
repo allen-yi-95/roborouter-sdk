@@ -12,7 +12,7 @@ def main():
     run.add_argument("--mode", choices=["script", "poke", "dream-1", "dm05", "wall-oss-1.0"], default="script")
     run.add_argument("--hardware", choices=["ur5e", "so101", "yam", "fr3"], default="ur5e")
     run.add_argument("--prompt", default="Place the banana on the plate.")
-    run.add_argument("--turns", type=int, choices=range(1, 13), default=1)
+    run.add_argument("--turns", type=int, choices=range(1, 61), metavar="1-60", default=1)
     run.add_argument("--layout", type=int, choices=range(1, 11), default=1)
     run.add_argument("--assets", nargs="*", help="Tabletop asset IDs, e.g. lemon can tray")
     commands.add_parser("models", help="List model IDs and hardware profiles")
@@ -59,7 +59,7 @@ def main():
         try:
             bench.reset(args.hardware, args.layout - 1, args.assets)
             for _ in range(args.turns):
-                bench.step("poke-aurora" if args.mode == "poke" else args.mode, args.prompt)
+                bench.step("poke-aurora" if args.mode == "poke" else args.mode, args.prompt, max_turns=args.turns)
                 print(
                     json.dumps(
                         {

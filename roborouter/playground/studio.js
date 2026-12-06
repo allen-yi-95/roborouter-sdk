@@ -248,7 +248,14 @@ function controls() {
     const recommended = file ? choice.observation_model === model : choice.scene && choice.recommended.includes(model);
     option.textContent = choice.name + (recommended ? " · Recommended" : "");
   }
+  byId("dream-hardware").hidden = model !== "dream-1";
   const locked = !file && !!state.model;
+  const limitInput = byId("turn-limit");
+  if (state.turn) limitInput.value = state.max_turns;
+  const limit = limitInput.valueAsNumber;
+  byId("limit-label").hidden = file;
+  limitInput.disabled = busy || locked;
+  if (!file) byId("turn").textContent = "Turn " + state.turn + (Number.isInteger(limit) ? " / " + limit : "") + (state.active ? "" : " · Ended");
   byId("credentials").hidden = !live;
   byId("variant-label").hidden = model !== "poke-aurora";
   byId("file-label").hidden = !file;
@@ -279,22 +286,23 @@ function controls() {
   const hint = file
     ? "Send a recorded observation to the provider and inspect the returned actions."
     : live
-      ? "Run continues to turn 12. Each live turn calls the provider."
+      ? "Each live turn requests one action chunk from the provider."
       : "Preview motion locally without an API key.";
   const reasons = [];
   if (busy) {
     reasons.push(continuous
-      ? stopping ? "Finishing the current turn before stopping." : "Running turn " + (state.turn + 1) + " of 12…"
+      ? stopping ? "Finishing the current turn before stopping." : "Running turn " + (state.turn + 1) + " of " + limit + "…"
       : "Waiting for the current request to finish.");
   } else if (pendingAssets) {
     reasons.push("Apply the asset selection before running.");
   } else if (!file && !state.active) {
-    reasons.push(state.turn >= 12
-      ? "All 12 turns are complete. Click Reset to start a new run."
+    reasons.push(state.turn >= state.max_turns
+      ? "Turn limit reached. Click Reset to start a new run."
       : "This run has ended. Click Reset to start again.");
   } else if (!supported) {
     reasons.push(file ? "Choose a provider model for prediction." : "Choose an observation file for this hardware.");
   } else {
+    if (!file && (!Number.isInteger(limit) || limit < 1 || limit > 60)) reasons.push("Choose a turn limit between 1 and 60.");
     if (live && !byId("prompt").value.trim())
       reasons.push("Enter a task in Instruction.");
     if (live && !(connected || credential.configured || byId("key").value.trim()))
@@ -314,7 +322,7 @@ function controls() {
   byId("continuous").hidden = file;
   byId("continuous").disabled = reasons.length > 0 || continuous;
   byId("continuous").textContent = continuous ? "Running…" : "Run";
-  byId("continuous").title = "Continue from the current turn to the end of this 12-turn session.";
+  byId("continuous").title = "Continue from the current turn to the selected turn limit.";
   byId("run").classList.toggle("primary", file);
   byId("run").textContent = busy && !continuous ? "Working…" : file ? "Predict actions" : "Run one turn";
   byId("run").disabled = reasons.length > 0 || continuous;
@@ -341,7 +349,7 @@ function controls() {
         " --layout " +
         (state.seed + 1) +
         " --assets " + state.assets.join(" ") +
-        " --turns 1" +
+        " --turns " + (Number.isInteger(limit) && limit >= 1 && limit <= 60 ? limit : 1) +
         (live ? " --prompt " + quote(byId("prompt").value) : ""));
 }
 function render() {
@@ -375,7 +383,7 @@ function render() {
   );
   byId("turn").textContent =
     byId("input").value === "scene"
-      ? "Turn " + state.turn + " / 12" + (state.active ? "" : " · Ended")
+      ? "Turn " + state.turn
       : "Observation input";
   loadScene();
   sensors(state.cameras);
@@ -494,7 +502,7 @@ byId("model").onchange = () => {
   byId("example").checked = false;
   render();
 };
-for (const id of ["key", "variant", "prompt"]) byId(id).oninput = controls;
+for (const id of ["key", "variant", "prompt", "turn-limit"]) byId(id).oninput = controls;
 byId("file").onchange = byId("example").onchange = loadObservation;
 byId("stop").onclick = () => {
   if (continuous) {
@@ -511,6 +519,7 @@ function stepArgs() {
   const args = {
     model,
     prompt: model === "script" ? "Scripted motion" : byId("prompt").value,
+    max_turns: file ? undefined : byId("turn-limit").valueAsNumber,
     observation: file ? observation : undefined,
   };
   const override = byId("key").value.trim();

@@ -106,6 +106,15 @@ class DreamSO101Tests(unittest.TestCase):
                 self.assertEqual(requests[-1]["session_id"], "fixture" if turn else None)
                 self.assertEqual(studio.turn, turn + 1)
 
+    def test_simulated_gripper_saturates_finite_dream_targets(self):
+        parts = {"action.right_eef_xyz": [[0, 0, 0.2]] * 2,
+                 "action.right_eef_rot6": [[1, 0, 0, 0, 1, 0]] * 2,
+                 "action.right_grip": [[-0.039], [1.02]]}
+        self.assertEqual([p[2] for p in targets({"per_key": parts})], [0, 1])
+        parts["action.right_grip"][0] = [float("nan")]
+        with self.assertRaises(ValueError):
+            targets({"per_key": parts})
+
     def test_rejects_joint_only_and_malformed_pose_before_execution(self):
         with self.assertRaises(KeyError):
             targets({"q_r_chunk": [[0] * 7]})

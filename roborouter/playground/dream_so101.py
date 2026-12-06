@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from ..http_models import grip, post, rows
+from ..http_models import post, rows
 from ..poke import ProviderError
 from .tabletop import jpeg
 
@@ -26,7 +26,9 @@ def targets(actions):
     opening = parts.get("action.right_grip", parts.get("action.right_gripper"))
     if isinstance(opening, list) and opening and not isinstance(opening[0], list):
         opening = [[v] for v in opening]
-    opening = [grip(v) for v, in rows(opening, 1)]
+    # Dream predicts continuous targets. Saturate finite openings at the
+    # simulated actuator limits, as in the Dream Labs YAM reference.
+    opening = [float(np.clip(v, 0, 1)) for v, in rows(opening, 1)]
     rotations = []
     for x, y in axes.reshape(-1, 2, 3):
         if np.linalg.norm(x) < 1e-6:

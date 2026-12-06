@@ -28,6 +28,26 @@ class StudioTests(unittest.TestCase):
         s.reset("mirror", 0)
         self.assertFalse(s.view()["cameras"])
 
+    def test_run_budget_is_shared_with_ur_bench(self):
+        s = self.studio
+        with self.assertRaisesRegex(ValueError, "between 1 and 60"):
+            s.step("script", "Preview", max_turns=61)
+        with patch.object(s.scene.sim, "tick", return_value=s.scene.frame):
+            s.step("script", "Preview", max_turns=13)
+            with self.assertRaisesRegex(ValueError, "Reset"):
+                s.step("script", "Preview", max_turns=15)
+            for _ in range(11):
+                s.step("script", "Preview")
+            self.assertTrue(s.active)
+            s.step("script", "Preview")
+        self.assertEqual(s.turn, 13)
+        self.assertFalse(s.active)
+        self.assertFalse(s.scene.active)
+        with self.assertRaisesRegex(ValueError, "Reset"):
+            s.step("script", "Preview")
+        s.reset("ur5e", 0)
+        self.assertEqual(s.view()["max_turns"], 12)
+
     def test_dual_yam_observation_order_and_action_application(self):
         s = self.studio
         s.reset("yam", 1)

@@ -217,6 +217,7 @@ def make_handler(studio, dispatch=lambda fn: fn()):
                         args.get("prompt"),
                         key,
                         provider_model,
+                        max_turns=args.get("max_turns"),
                         on_frame=(
                             (lambda: self.event({"frame": studio.live_frame()}))
                             if self.streaming

@@ -61,6 +61,7 @@ class Studio:
             self.scene.reset(seed)
         self.hardware, self.seed = hardware, seed
         self.turn, self.frames, self.placements = 0, [], {}
+        self.max_turns = 12
         self.model, self.prompt, self.active = None, None, True
         self.version = uuid4().hex
         self.refresh()
@@ -172,6 +173,7 @@ class Studio:
                 for k, v in MODELS.items()
             },
             turn=self.turn,
+            max_turns=self.max_turns,
             seed=self.seed,
             active=self.active,
             model=self.model,
@@ -182,8 +184,13 @@ class Studio:
             placements=self.placements,
         )
 
-    def step(self, model, prompt, api_key=None, provider_model=None, *, on_frame=None):
-        if not self.active or not self.scene or self.turn >= 12:
+    def step(self, model, prompt, api_key=None, provider_model=None, *, max_turns=None, on_frame=None):
+        if max_turns is not None:
+            if type(max_turns) is not int or not 1 <= max_turns <= 60:
+                raise ValueError("Choose a turn limit between 1 and 60.")
+            if self.turn and self.max_turns != max_turns:
+                raise ValueError("Reset before changing the turn limit.")
+        if not self.active or not self.scene or self.turn >= self.max_turns:
             raise ValueError("Reset the scene to run another turn.")
         if model != "script" and model not in MODELS:
             raise ValueError("Unknown provider model.")
@@ -203,6 +210,10 @@ class Studio:
             raise ValueError("Enter the provider key or set the environment variable.")
         self.version = uuid4().hex
         physics = self.scene.sim if isinstance(self.scene, Bench) else self.scene
+        if max_turns is not None:
+            self.max_turns = max_turns
+        if isinstance(self.scene, Bench):
+            self.scene.max_turns = self.max_turns
         physics.on_frame = on_frame
         try:
             dedicated = (model == "poke-aurora" and self.hardware == "ur5e") or (
@@ -236,7 +247,7 @@ class Studio:
                 self.frames = self.scene.apply_dream(result.actions)
             self.model, self.prompt = model, prompt
             self.turn += 1
-            self.active = self.turn < 12
+            self.active = self.turn < self.max_turns
             self.refresh()
             if not self.active:
                 self.close_policy()

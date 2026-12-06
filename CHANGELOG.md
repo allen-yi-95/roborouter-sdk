@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Include an offline physics replay of a live Dream-1 dual-YAM orange-to-bowl run with local grip retention.
+
+- Make the local run budget configurable from 1 to 60 turns. List five additional Dream Labs hardware references and constrain SO-101 gripper predictions to the simulated actuator limits.
+
 - Select hardware independently of model, with recommended pairings and experimental simulator mappings. Recorded observation prediction uses the selected model’s contract on any hardware profile.
 
 - Keep the current simulation turn available for manual retry when Dream-1 returns HTTP 503 before delivering actions.

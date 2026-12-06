@@ -54,7 +54,7 @@
           <div id="sensors" class="sensors" hidden aria-label="Live simulation cameras"></div>
           <div class="viewfoot">
             <span id="orbit-hint" class="hint" role="status"></span>
-            <span id="turn">Turn 0 / 12</span
+            <span id="turn">Turn 0</span
             ><button id="replay" disabled>↻ Replay turn</button>
           </div>
           <details id="library" open hidden>
@@ -82,6 +82,18 @@
             </select></label
           >
           <label>Model<select id="model" disabled></select></label>
+          <details id="dream-hardware" hidden>
+            <summary>More Dream-1 hardware</summary>
+            <p>Dream Labs also demonstrates these systems. They are reference hardware without a bundled local scene.</p>
+            <ul>
+              <li>Anvil Robotics OpenYAM</li>
+              <li>MakerMods Maker Arm</li>
+              <li>MakerMods Metal Arm</li>
+              <li>Seeed Studio reBot B601-DM</li>
+              <li>Enactic OpenArm 2.0</li>
+            </ul>
+            <a href="https://dreamlabs.ai/research/dream-1/" target="_blank" rel="noreferrer">View Dream Labs demonstrations ↗</a>
+          </details>
           <p id="compat" class="hint"></p>
           <div id="credentials" hidden>
             <label
@@ -121,6 +133,9 @@
             >Instruction<textarea id="prompt" rows="2" maxlength="1024">
 Pick up the red apple and place it on the plate.</textarea
             >
+          </label>
+          <label id="limit-label">Turn limit
+            <input id="turn-limit" type="number" min="1" max="60" step="1" value="12" />
           </label>
           <div class="actions">
             <button class="primary" id="continuous" aria-describedby="run-reason" disabled>Run</button>
