@@ -186,8 +186,8 @@ class Studio:
 
     def step(self, model, prompt, api_key=None, provider_model=None, *, max_turns=None, on_frame=None):
         if max_turns is not None:
-            if type(max_turns) is not int or not 1 <= max_turns <= 60:
-                raise ValueError("Choose a turn limit between 1 and 60.")
+            if type(max_turns) is not int or max_turns < 1:
+                raise ValueError("Enter a positive whole number of turns.")
             if self.turn and self.max_turns != max_turns:
                 raise ValueError("Reset before changing the turn limit.")
         if not self.active or not self.scene or self.turn >= self.max_turns:

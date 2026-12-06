@@ -106,7 +106,7 @@ In **Tabletop assets**, select any combination of seven objects and four destina
 
 The robot meshes come from MuJoCo Menagerie. Datumwell authors the tabletop props procedurally in [props.py](roborouter/playground/props.py). The browser and sensor cameras use the same geometry and poses. Vessels have separate floors and walls so objects can land inside them. The gallery thumbnails are renders of the actual assets.
 
-In Simulation, **Run** continues from the current turn until the selected turn limit (1–60, default 12). **Run one turn** advances once. **Stop** finishes the in-flight turn and ends the session. A failed request stops the loop without a retry.
+In Simulation, **Run** continues from the current turn until the selected turn limit (a positive whole number, default 12). **Run one turn** advances once. **Stop** finishes the in-flight turn and ends the session. A failed request stops the loop without a retry.
 
 Leave the API key field blank to use the selected provider’s environment variable from the shell that launched the Playground. Enter a key to override it for this run. Entered keys stay in browser/process memory, and changing models or resetting clears the input. Each live turn and each file prediction uses the selected provider account. For Poke, use the single-arm provider model ID available on your account.
 

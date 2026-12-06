@@ -30,17 +30,18 @@ class StudioTests(unittest.TestCase):
 
     def test_run_budget_is_shared_with_ur_bench(self):
         s = self.studio
-        with self.assertRaisesRegex(ValueError, "between 1 and 60"):
-            s.step("script", "Preview", max_turns=61)
+        for invalid in (0, -1, 2.5, True):
+            with self.subTest(limit=invalid), self.assertRaisesRegex(ValueError, "positive whole number"):
+                s.step("script", "Preview", max_turns=invalid)
         with patch.object(s.scene.sim, "tick", return_value=s.scene.frame):
-            s.step("script", "Preview", max_turns=13)
+            s.step("script", "Preview", max_turns=73)
             with self.assertRaisesRegex(ValueError, "Reset"):
                 s.step("script", "Preview", max_turns=15)
-            for _ in range(11):
+            for _ in range(71):
                 s.step("script", "Preview")
             self.assertTrue(s.active)
             s.step("script", "Preview")
-        self.assertEqual(s.turn, 13)
+        self.assertEqual(s.turn, 73)
         self.assertFalse(s.active)
         self.assertFalse(s.scene.active)
         with self.assertRaisesRegex(ValueError, "Reset"):

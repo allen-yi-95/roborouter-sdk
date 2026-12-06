@@ -253,9 +253,10 @@ function controls() {
   const limitInput = byId("turn-limit");
   if (state.turn) limitInput.value = state.max_turns;
   const limit = limitInput.valueAsNumber;
+  const validLimit = Number.isSafeInteger(limit) && limit >= 1;
   byId("limit-label").hidden = file;
   limitInput.disabled = busy || locked;
-  if (!file) byId("turn").textContent = "Turn " + state.turn + (Number.isInteger(limit) ? " / " + limit : "") + (state.active ? "" : " · Ended");
+  if (!file) byId("turn").textContent = "Turn " + state.turn + (validLimit ? " / " + limit : "") + (state.active ? "" : " · Ended");
   byId("credentials").hidden = !live;
   byId("variant-label").hidden = model !== "poke-aurora";
   byId("file-label").hidden = !file;
@@ -302,7 +303,7 @@ function controls() {
   } else if (!supported) {
     reasons.push(file ? "Choose a provider model for prediction." : "Choose an observation file for this hardware.");
   } else {
-    if (!file && (!Number.isInteger(limit) || limit < 1 || limit > 60)) reasons.push("Choose a turn limit between 1 and 60.");
+    if (!file && !validLimit) reasons.push("Enter a positive whole number of turns.");
     if (live && !byId("prompt").value.trim())
       reasons.push("Enter a task in Instruction.");
     if (live && !(connected || credential.configured || byId("key").value.trim()))
@@ -349,7 +350,7 @@ function controls() {
         " --layout " +
         (state.seed + 1) +
         " --assets " + state.assets.join(" ") +
-        " --turns " + (Number.isInteger(limit) && limit >= 1 && limit <= 60 ? limit : 1) +
+        " --turns " + (validLimit ? limit : 1) +
         (live ? " --prompt " + quote(byId("prompt").value) : ""));
 }
 function render() {
