@@ -72,12 +72,16 @@ class JointScene:
                     group=4,
                 )
             if hardware == "fr3":
-                arm.body("fr3_link7").add_camera(
-                    name="transfer_wrist",
-                    pos=[0.035, 0, 0.065],
-                    quat=[0, 1, 0, 0],
-                    fovy=90,
+                hand_root = install_hardware("franka_emika_panda")
+                hand = mujoco.MjSpec.from_file(str(hand_root / "hand.xml"))
+                hand.meshdir = str(hand_root / "assets")
+                hand.body("hand").add_site(name="tcp", pos=[0, 0, 0.103], group=4)
+                # Aim an offset wrist camera at the space between the open fingers.
+                hand.body("hand").add_camera(
+                    name="wrist", pos=[0, -0.065, 0.035],
+                    xyaxes=[1, 0, 0, 0, -0.72, 0.69], fovy=90,
                 )
+                arm.attach(hand, prefix="hand_", site=arm.site("attachment_site"))
             if side:
                 arm.body("link_6").add_camera(
                     name="wrist", pos=[0, -0.04, 0.045], quat=[0, 1, 0, 0], fovy=80
@@ -123,6 +127,10 @@ class JointScene:
                 d.actuator(name).ctrl[0] = q
         elif m.nkey:
             mujoco.mj_resetDataKeyframe(m, d, 0)
+        if self.hardware == "fr3":
+            for name in ("hand_finger_joint1", "hand_finger_joint2"):
+                d.joint(name).qpos[0] = m.joint(name).range[1]
+            d.actuator("hand_actuator8").ctrl[0] = m.actuator("hand_actuator8").ctrlrange[1]
         # Robot keyframes may omit the free props preceding the attached arms.
         rng = np.random.default_rng(seed)
         for key in self.assets:
@@ -150,7 +158,7 @@ class JointScene:
         if self.hardware == "so101":
             views["wrist"] = self.image("wrist_cam")
         if self.hardware == "fr3":
-            views["wrist"] = self.image("transfer_wrist")
+            views["wrist"] = self.image("hand_wrist")
         return views
 
     def offline_turn(self, turn):

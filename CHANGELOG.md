@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Equip the simulated Franka Research 3 with an actuated Franka Hand. Policies now control the fingers and observe their measured opening and fingertip pose.
+
 - Run all four policies on all ten simulated hardware profiles. Add six simplified dual-arm scenes and bimanual Dream end-effector control. Reserve recommendation labels for hardware-specific provider contracts.
 
 - Include an offline physics replay of a live Dream-1 dual-YAM orange-to-bowl run with local grip retention.

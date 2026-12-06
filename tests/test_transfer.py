@@ -1,11 +1,13 @@
 import unittest
 from unittest.mock import patch
 
+import mujoco
 import numpy as np
 
 from roborouter.contracts import validate
 from roborouter.playground.studio import Studio
 from roborouter.playground.arm_scene import CHAINS
+from roborouter.playground.transfer import Arm
 from roborouter.sdk import Prediction
 from roborouter.contracts import MODELS
 
@@ -14,6 +16,39 @@ class TransferTests(unittest.TestCase):
     def setUp(self):
         self.s = Studio()
         self.addCleanup(self.s.close)
+
+    def test_franka_hand_lifts_and_releases_a_free_block(self):
+        self.s.reset("fr3", 0, ["block"])
+        scene = self.s.scene
+        arm = Arm(scene, "fr3")
+        model, data = scene.model, scene.data
+        # Place the block on the tabletop within a comfortable vertical reach.
+        address = model.jnt_qposadr[model.body("block").jntadr[0]]
+        data.qpos[address : address + 2] = [0.47, 0]
+        mujoco.mj_forward(model, data)
+        rotation = np.diag([1., -1., -1.])
+
+        def move(height, opening, ticks):
+            target = np.array([0.47, 0, height])
+            for _ in range(ticks):
+                pos, _ = arm.pose()
+                delta = target - pos
+                scale = min(1, 0.008 / max(0.0001, np.linalg.norm(delta)))
+                arm.set_pose(pos + scale * delta, rotation)
+                arm.set_opening(opening)
+                mujoco.mj_step(model, data, nstep=10)
+                mujoco.mj_forward(model, data)
+
+        self.assertGreater(arm.opening(), 0.95)
+        move(0.13, 1, 550)
+        move(0.021, 1, 380)
+        move(0.021, 0, 100)
+        move(0.20, 0, 450)
+        self.assertGreater(data.body("block").xpos[2], 0.15)
+        self.assertAlmostEqual(arm.opening() * 0.08, 0.036, delta=0.004)
+        move(0.20, 1, 100)
+        self.assertGreater(arm.opening(), 0.95)
+        self.assertLess(data.body("block").xpos[2], 0.005)
 
     def test_poke_uses_real_wrist_state_and_acknowledges_on_all_trial_arms(self):
         for hardware in ("so101", "yam", "fr3", *CHAINS):

@@ -312,7 +312,6 @@ function controls() {
   }
   let transferHint = "";
   if (!file && live) {
-    if (state.hardware === "fr3") transferHint += "This scene moves the flange only. ";
     if ((hw.simplified || state.hardware === "yam") && ["poke-aurora","wall-oss-1.0"].includes(model))
       transferHint += "Controls the right arm. ";
   }

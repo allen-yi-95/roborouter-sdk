@@ -6,7 +6,7 @@ HARDWARE = {
         ("ur5e", "UR5e · Robotiq 2F-85", []),
         ("so101", "SO-101", []),
         ("yam", "I²RT YAM · dual arm", []),
-        ("fr3", "Franka Research 3", ["wall-oss-1.0"]),
+        ("fr3", "Franka Research 3 · Franka Hand", ["wall-oss-1.0"]),
         ("mirror", "Dexmal Mirror DOS-W1", ["dm05"]),
         ("openyam", "Anvil Robotics OpenYAM", []),
         ("maker-arm", "MakerMods Maker Arm", []),

@@ -91,7 +91,7 @@ Hardware, model and input are independent. Every hardware option offers local si
 | UR5e + Robotiq 2F-85 | Arm and parallel gripper |
 | SO-101 | Five-axis arm and gripper |
 | I²RT YAM | Dual arm and grippers |
-| Franka Research 3 | Bare flange and wrist camera |
+| Franka Research 3 | Franka Hand parallel gripper (80 mm opening) and wrist camera |
 | Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM, Enactic OpenArm 2.0 | Dual-arm joint chains with simplified links, parallel grippers and wrist cameras |
 | Dexmal Mirror DOS-W1 | Approximate fixed-base dual-arm scene with the published six-axis limits and nominal reach |
 

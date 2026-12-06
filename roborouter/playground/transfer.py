@@ -37,7 +37,7 @@ class Arm:
                 names = [f"{side}_joint{i}" for i in range(1, count + 1)]
                 self.base = self.d.body(side + "_arm").xpos.copy()
             else:
-                site = "attachment_site"
+                site = "hand_tcp"
                 names = [f"fr3_joint{i}" for i in range(1, 8)]
             self.act = np.array([self.m.actuator(n).id for n in names])
             self.site = self.m.site(site).id
@@ -68,7 +68,10 @@ class Arm:
             joint = self.side + "_left_finger"
             value = 1 - self.d.joint(joint).qpos[0] / self.m.joint(joint).range[1]
         else:
-            value = 1.0  # Bare FR3 flange has no gripper.
+            fingers = ("hand_finger_joint1", "hand_finger_joint2")
+            value = sum(self.d.joint(n).qpos[0] for n in fingers) / sum(
+                self.m.joint(n).range[1] for n in fingers
+            )
         return float(np.clip(value, 0, 1))
 
     def set_opening(self, value):
@@ -86,6 +89,10 @@ class Arm:
             self.d.actuator(self.side + "_gripper").ctrl[0] = (
                 1 - value
             ) * self.m.joint(self.side + "_left_finger").range[1]
+        elif self.hardware == "fr3":
+            self.d.actuator("hand_actuator8").ctrl[0] = (
+                value * self.m.actuator("hand_actuator8").ctrlrange[1]
+            )
 
     def set_joints(self, target):
         old = self.d.ctrl[self.act]
@@ -131,7 +138,7 @@ class Transfer:
             }[role]
             return jpeg(self.scene.sim.image(camera), size)
         if role == "right":
-            cam = "right_wrist" if self.scene.dual else {"so101": "wrist_cam", "fr3": "transfer_wrist"}[self.hardware]
+            cam = "right_wrist" if self.scene.dual else {"so101": "wrist_cam", "fr3": "hand_wrist"}[self.hardware]
         elif role == "left":
             cam = "left_wrist"
         else:
