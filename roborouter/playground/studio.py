@@ -12,7 +12,8 @@ from ..sdk import RoboRouter
 from .dream_so101 import DreamSO101
 from .render_scene import display_pose
 from .bench import Bench
-from .transfer import Transfer
+from .transfer import DreamDualArm, Transfer
+from .arm_scene import CHAINS
 from .props import CATALOG, body_name, default_assets, selection
 from .hardware import HARDWARE, JointScene
 
@@ -42,14 +43,12 @@ class Studio:
         elif hardware == self.hardware:
             ids = self.assets
         else:
-            ids = default_assets(hardware) if HARDWARE[hardware]["scene"] else ()
-        if ids and not HARDWARE[hardware]["scene"]:
-            raise ValueError("This hardware has no local scene")
+            ids = default_assets(hardware)
         if hardware != self.hardware or ids != self.assets:
             new = None
             if hardware == "ur5e":
                 new = Bench(assets=ids)
-            elif HARDWARE[hardware]["scene"]:
+            else:
                 new = JointScene(hardware, ids)
             self.close_policy()
             if self.scene:
@@ -218,7 +217,7 @@ class Studio:
         physics.on_frame = on_frame
         try:
             dedicated = (model == "poke-aurora" and self.hardware == "ur5e") or (
-                model == "dream-1" and self.hardware in ("so101", "yam")
+                model == "dream-1" and (self.hardware in ("so101", "yam") or self.hardware in CHAINS)
             )
             if model != "script" and not dedicated:
                 if self.transfer is None:
@@ -233,9 +232,10 @@ class Studio:
                 )
             elif model == "script":
                 self.frames = self.scene.offline_turn(self.turn)
-            elif self.hardware == "so101":
+            elif self.hardware == "so101" or self.hardware in CHAINS:
                 if self.dream is None:
-                    self.dream = DreamSO101(
+                    controller = DreamSO101 if self.hardware == "so101" else DreamDualArm
+                    self.dream = controller(
                         self.scene, api_key or os.environ[MODELS[model].env]
                     )
                 self.frames = self.dream.turn(prompt)

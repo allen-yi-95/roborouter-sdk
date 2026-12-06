@@ -1,6 +1,8 @@
 import argparse
 import json
 
+from .playground.profiles import HARDWARE
+
 
 def main():
     parser = argparse.ArgumentParser(prog="roborouter")
@@ -10,7 +12,7 @@ def main():
     web.add_argument("--port", type=int, default=8765)
     run = commands.add_parser("run", help="Run the same scene from the terminal")
     run.add_argument("--mode", choices=["script", "poke", "dream-1", "dm05", "wall-oss-1.0"], default="script")
-    run.add_argument("--hardware", choices=["ur5e", "so101", "yam", "fr3"], default="ur5e")
+    run.add_argument("--hardware", choices=list(HARDWARE), default="ur5e")
     run.add_argument("--prompt", default="Place the banana on the plate.")
     run.add_argument("--turns", type=int, metavar="N", default=1, help="Number of turns to run (positive integer, default: 1)")
     run.add_argument("--layout", type=int, choices=range(1, 11), default=1)

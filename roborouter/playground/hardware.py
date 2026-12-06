@@ -8,53 +8,12 @@ import numpy as np
 
 from ..contracts import MODELS
 from .install_assets import install_hardware
+from .arm_scene import CHAINS, add_dual_arm
+from .profiles import HARDWARE
 from .tabletop import jpeg
 from .props import CATALOG, add_props, default_assets
 
 
-# Recommendations describe tested configurations, never permissions.
-HARDWARE = {
-    "ur5e": {
-        "name": "UR5e · Robotiq 2F-85",
-        "scene": True,
-        "recommended": ["poke-aurora"],
-        "observation_model": "poke-aurora",
-    },
-    "so101": {
-        "name": "SO-101",
-        "scene": True,
-        "recommended": ["dream-1"],
-        "observation_model": None,
-    },
-    "yam": {
-        "name": "I²RT YAM · dual arm",
-        "scene": True,
-        "recommended": ["dream-1"],
-        "observation_model": "dream-1",
-    },
-    "fr3": {
-        "name": "Franka Research 3",
-        "scene": True,
-        "recommended": [],
-        "observation_model": "wall-oss-1.0",
-    },
-    "mirror": {
-        "name": "Dexmal Mirror DOS-W1",
-        "scene": False,
-        "recommended": ["dm05"],
-        "observation_model": "dm05",
-    },
-    **{
-        profile: {"name": name, "scene": False, "recommended": ["dream-1"], "observation_model": None}
-        for profile, name in (
-            ("openyam", "Anvil Robotics OpenYAM"),
-            ("maker-arm", "MakerMods Maker Arm"),
-            ("metal-arm", "MakerMods Metal Arm"),
-            ("rebot-b601-dm", "Seeed Studio reBot B601-DM"),
-            ("openarm-2", "Enactic OpenArm 2.0"),
-        )
-    },
-}
 ASSETS = {
     "so101": ("robotstudio_so101", "so101.xml"),
     "yam": ("i2rt_yam", "yam.xml"),
@@ -75,14 +34,31 @@ ROOM = """<mujoco>
 
 class JointScene:
     def __init__(self, hardware, assets=None):
-        folder, filename = ASSETS[hardware]
-        root = install_hardware(folder)
         self.assets = default_assets(hardware) if assets is None else assets
         xml = ET.fromstring(ROOM)
         add_props(xml, hardware, self.assets)
-        room = mujoco.MjSpec.from_string(ET.tostring(xml, encoding="unicode"))
         self.on_frame = None
         self.hardware = hardware
+        self.dual = hardware == "yam" or hardware in CHAINS
+        if hardware in CHAINS:
+            add_dual_arm(xml, hardware)
+        room = mujoco.MjSpec.from_string(ET.tostring(xml, encoding="unicode"))
+        if hardware in ASSETS:
+            self.attach_menagerie(room, hardware)
+        self.model = room.compile()
+        self.data = mujoco.MjData(self.model)
+        self.camera = mujoco.MjvCamera()
+        self.camera.lookat[:] = [0.15, 0, 0.2 if hardware != "fr3" else 0.45]
+        self.camera.distance = {"so101": 0.85, "fr3": 1.95}.get(hardware, 1.55)
+        self.camera.azimuth = 132
+        self.camera.elevation = -22
+        self.renderer = mujoco.Renderer(self.model, height=360, width=640)
+        self.reset(0)
+
+    @staticmethod
+    def attach_menagerie(room, hardware):
+        folder, filename = ASSETS[hardware]
+        root = install_hardware(folder)
         for side in SIDES if hardware == "yam" else ("",):
             arm = mujoco.MjSpec.from_file(str(root / filename))
             arm.meshdir = str(root / "assets")
@@ -112,20 +88,20 @@ class JointScene:
                 prefix=side + "_" if side else "",
                 frame=room.worldbody.add_frame(pos=[0, offset, 0]),
             )
-        self.model = room.compile()
-        self.data = mujoco.MjData(self.model)
-        self.camera = mujoco.MjvCamera()
-        self.camera.lookat[:] = [0.15, 0, 0.2 if hardware != "fr3" else 0.45]
-        self.camera.distance = {"so101": 0.85, "yam": 1.55, "fr3": 1.95}[hardware]
-        self.camera.azimuth = 132
-        self.camera.elevation = -22
-        self.renderer = mujoco.Renderer(self.model, height=360, width=640)
-        self.reset(0)
 
     def reset(self, seed):
         m, d = self.model, self.data
         mujoco.mj_resetData(m, d)
-        if self.hardware == "yam":
+        if self.hardware in CHAINS:
+            for side in SIDES:
+                for i, rest in enumerate(CHAINS[self.hardware][side + "_home"], 1):
+                    name = f"{side}_joint{i}"
+                    mrange = m.joint(name).range
+                    d.joint(name).qpos[0] = d.actuator(name).ctrl[0] = np.clip(rest, *mrange)
+                for pad in ("left", "right"):
+                    name = f"{side}_{pad}_finger"
+                    d.joint(name).qpos[0] = d.actuator(name).ctrl[0] = .04
+        elif self.hardware == "yam":
             for side in SIDES:
                 for i, q in enumerate([0, 1.047, 1.047, 0, 0, 0], 1):
                     joint = side + "_joint" + str(i)
@@ -168,7 +144,7 @@ class JointScene:
             "overview": self.image(self.camera),
             "overhead": self.image("overhead"),
         }
-        if self.hardware == "yam":
+        if self.dual:
             for side in SIDES:
                 views[side + "_wrist"] = self.image(side + "_wrist")
         if self.hardware == "so101":

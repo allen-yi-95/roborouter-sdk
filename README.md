@@ -84,19 +84,22 @@ roborouter playground
 
 Select hardware, then choose a model and input. **Simulation** renders local MuJoCo physics. Offline mode uses scripted motion. A live turn sends simulated observations to your provider and applies the returned actions. **Observation file** accepts an SDK observation JSON or generates a synthetic example and shows predicted actions, channels, frame and units. File predictions do not move the simulator.
 
-Choose hardware and model independently. Every simulated arm can run all four provider policies. **Recommended** identifies an established pairing. Other combinations use experimental mappings, and grasp performance depends on the policy and scene. In observation-file mode only the selected model's data contract matters.
+Hardware, model and input are independent. Every hardware option offers local simulation and recorded observations with every provider. **Recommended** marks a hardware-specific API contract: the current DM0.5 endpoint requests Mirror, and the WALL endpoint requests Franka. You may still try either on any simulated arm. Poke and Dream have no hardware recommendation label.
 
-| Hardware | Local scene | Recommended configuration |
-| --- | --- | --- |
-| UR5e + Robotiq 2F-85 | Single arm and gripper | Poke-Aurora |
-| SO-101 | Five-axis arm and gripper | Dream-1 |
-| I²RT YAM | Dual arm and grippers | Dream-1 |
-| Franka Research 3 | Bare flange with a simulated wrist camera; gripper commands have no effect | WALL with a matching **recorded observation** |
-| Dexmal Mirror DOS-W1 | Recorded observations only | DM0.5 |
+| Hardware | Local simulation |
+| --- | --- |
+| UR5e + Robotiq 2F-85 | Arm and parallel gripper |
+| SO-101 | Five-axis arm and gripper |
+| I²RT YAM | Dual arm and grippers |
+| Franka Research 3 | Bare flange and wrist camera |
+| Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM, Enactic OpenArm 2.0 | Dual-arm joint chains with simplified links, parallel grippers and wrist cameras |
+| Dexmal Mirror DOS-W1 | Approximate fixed-base dual-arm scene with the published six-axis limits and nominal reach |
 
-Dream Labs also demonstrates **Anvil Robotics OpenYAM, MakerMods Maker Arm, MakerMods Metal Arm, Seeed Studio reBot B601-DM and Enactic OpenArm 2.0**. All five appear in the Hardware selector for every model. Choose Observation file to inspect predictions using the selected model’s observation and action format. These profiles have no bundled physics scenes. [Dream Labs demonstrations](https://dreamlabs.ai/research/dream-1/)
+The five simplified arm chains use joint transforms and limits from the `dream_ik/assets` kinematic descriptions in Dream Labs’ `dreamlabs` 1.0.47 distribution. The simulated mounts, masses, contacts, servos, cameras and grippers are approximations. The Mirror scene uses the published 647 mm arm reach and joint limits with estimated link dimensions. These scenes exercise model I/O and motion in simulation. [Dream Labs hardware demonstrations](https://dreamlabs.ai/research/dream-1/) · [Dexmal Mirror specifications](https://dev.dexmal.com/product/dos-w1)
 
-Experimental Poke runs use a single wrist view, align the starting TCP to [Poke’s task-frame Home](https://developers.pokebot.com/docs/roboapi/latest/calibration), then apply Cartesian targets with bounded inverse kinematics at 30 Hz. WALL uses base-frame Cartesian targets at 15 Hz. Both drive the right arm on YAM. Cross-hardware joint experiments map the first six joints by index, pad missing inputs with zeros, and hold extra joints. A missing arm gets a black wrist view and its outputs are ignored. For DM0.5 the experimental bridge interprets joint targets as radians and uses a reference 0–0.08 m gripper span at 30 Hz; these are simulation assumptions, not a Mirror calibration.
+Dream-1 on these six scenes accepts each arm's measured tool pose and three camera views. The simulator converts both predicted tool trajectories to arm-specific joints with damped inverse kinematics. The mobile base is fixed during tabletop tasks.
+
+Experimental Poke runs use a single wrist view, align the starting TCP to [Poke’s task-frame Home](https://developers.pokebot.com/docs/roboapi/latest/calibration), then apply Cartesian targets with bounded inverse kinematics at 30 Hz. WALL uses base-frame Cartesian targets at 15 Hz. Both drive the right arm in dual-arm scenes. Cross-hardware joint experiments map the first six joints by index, pad missing inputs with zeros, and hold extra joints. A missing arm gets a black wrist view and its outputs are ignored. For DM0.5 the experimental bridge interprets joint targets as radians and uses a reference 0–0.08 m gripper span at 30 Hz; these are simulation assumptions, not a Mirror calibration.
 
 The dual YAM scene renders three synchronized cameras and maps joint positions and gripper targets in right-arm-first order. On SO-101, Dream-1 receives overhead and wrist observations, with a blank image for the absent left wrist. MuJoCo maps the predicted right-hand tool poses to the five arm joints and drives the gripper from the predicted opening. Each turn continues the same provider session. [PokeBot](https://developers.pokebot.com/docs/roboapi/latest) documents UR, Franka and dual-arm setups. The UR5e scene follows the [Poke single-arm hardware specification](https://developers.pokebot.com/docs/roboapi/latest/hardware). Its parallel-lock linkage and wide-angle wrist image are simulated approximations. A physical installation requires its own Home and three-point calibration.
 

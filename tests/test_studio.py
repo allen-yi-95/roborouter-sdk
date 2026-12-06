@@ -6,6 +6,7 @@ from unittest.mock import patch
 from examples.make_observation import make_observation
 from roborouter.contracts import MODELS, validate
 from roborouter.playground.studio import Studio
+from roborouter.playground.profiles import HARDWARE
 from roborouter.sdk import Prediction
 
 
@@ -17,28 +18,18 @@ class StudioTests(unittest.TestCase):
     def test_hardware_profiles_render_distinct_physics_and_replay(self):
         s = self.studio
         initial = set()
-        for hardware in ("ur5e", "so101", "yam", "fr3"):
+        for hardware in HARDWARE:
             s.reset(hardware, 2)
             overview = s.view()["cameras"]["overview"]
             initial.add(overview)
             s.step("script", "Preview motion")
             self.assertTrue(s.view()["frames"])
             self.assertNotEqual(overview, s.view()["cameras"]["overview"])
-        self.assertEqual(len(initial), 4)
-        s.reset("mirror", 0)
-        self.assertFalse(s.view()["cameras"])
+        self.assertEqual(len(initial), len(HARDWARE))
 
-    def test_reference_hardware_can_be_selected_without_a_simulator(self):
-        for hw in ("mirror", "openyam", "maker-arm", "metal-arm", "rebot-b601-dm", "openarm-2"):
-            with self.subTest(hardware=hw):
-                self.studio.reset(hw, 0)
-                view = self.studio.view()
-                self.assertEqual(view["hardware"], hw)
-                self.assertEqual(view["assets"], [])
-                self.assertFalse(view["hardware_options"][hw]["scene"])
-                self.assertEqual(set(view["models"]), set(MODELS))
-                self.assertIsNone(view["model"])
-                self.assertFalse(view["cameras"])
+    def test_only_specific_provider_contracts_have_recommendations(self):
+        pairs = {(hw, m) for hw, spec in HARDWARE.items() for m in spec["recommended"]}
+        self.assertEqual(pairs, {("mirror", "dm05"), ("fr3", "wall-oss-1.0")})
 
     def test_run_budget_is_shared_with_ur_bench(self):
         s = self.studio

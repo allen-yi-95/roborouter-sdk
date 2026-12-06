@@ -10,8 +10,9 @@ from scipy.spatial.transform import Rotation
 from ..contracts import MODELS
 from ..poke import PokeSession
 from ..sdk import RoboRouter
+from .arm_scene import CHAINS
 from .bench import Bench
-from .dream_so101 import JOINTS
+from .dream_so101 import DreamEEFSession, JOINTS, SIZE, targets
 from .tabletop import jpeg
 
 
@@ -30,9 +31,10 @@ class Arm:
             self.m, self.d = scene.model, scene.data
             if hardware == "so101":
                 site, names = "dream_tcp", JOINTS
-            elif hardware == "yam":
+            elif scene.dual:
                 site = side + "_grasp_site"
-                names = [f"{side}_joint{i}" for i in range(1, 7)]
+                count = len(CHAINS[hardware][side + "_home"]) if hardware in CHAINS else 6
+                names = [f"{side}_joint{i}" for i in range(1, count + 1)]
                 self.base = self.d.body(side + "_arm").xpos.copy()
             else:
                 site = "attachment_site"
@@ -60,6 +62,8 @@ class Arm:
                 self.d.joint("gripper").qpos[0]
                 / self.m.actuator("gripper").ctrlrange[1]
             )
+        elif self.hardware in CHAINS:
+            value = sum(self.d.joint(f"{self.side}_{pad}_finger").qpos[0] for pad in ("left", "right")) / .08
         elif self.hardware == "yam":
             joint = self.side + "_left_finger"
             value = 1 - self.d.joint(joint).qpos[0] / self.m.joint(joint).range[1]
@@ -75,6 +79,9 @@ class Arm:
             self.d.actuator("gripper").ctrl[0] = (
                 value * self.m.actuator("gripper").ctrlrange[1]
             )
+        elif self.hardware in CHAINS:
+            for pad in ("left", "right"):
+                self.d.actuator(f"{self.side}_{pad}_finger").ctrl[0] = .04 * value
         elif self.hardware == "yam":
             self.d.actuator(self.side + "_gripper").ctrl[0] = (
                 1 - value
@@ -103,7 +110,7 @@ class Transfer:
     def __init__(self, scene, hardware, model):
         self.scene, self.model, self.hardware = scene, model, hardware
         self.right = Arm(scene, hardware)
-        self.left = Arm(scene, hardware, "left") if hardware == "yam" else None
+        self.left = Arm(scene, hardware, "left") if not isinstance(scene, Bench) and scene.dual else None
         self.poke = None
         self.steps = 0
         # Local tables face +X. Poke's published task frame faces -Y and
@@ -124,9 +131,7 @@ class Transfer:
             }[role]
             return jpeg(self.scene.sim.image(camera), size)
         if role == "right":
-            cam = {"so101": "wrist_cam", "yam": "right_wrist", "fr3": "transfer_wrist"}[
-                self.hardware
-            ]
+            cam = "right_wrist" if self.scene.dual else {"so101": "wrist_cam", "fr3": "transfer_wrist"}[self.hardware]
         elif role == "left":
             cam = "left_wrist"
         else:
@@ -255,3 +260,45 @@ class Transfer:
         if self.poke:
             self.poke.__exit__(None, None, None)
             self.poke = None
+
+
+class DreamDualArm(DreamEEFSession):
+    """Retarget Dream's predicted tool poses through each arm's own Jacobian."""
+
+    def __init__(self, scene, key):
+        super().__init__(scene, key)
+        self.arms = [Arm(scene, scene.hardware, side) for side in ("right", "left")]
+
+    def camera_pair(self):
+        return [self.scene.image(cam, SIZE).split(",", 1)[1]
+                for cam in ("overhead", "right_wrist", "left_wrist")]
+
+    def observation(self, prompt, window):
+        obs = {"prompt": prompt, "embodiment": "other_embodiment"}
+        for i, cam in enumerate(("overhead", "wrist_r", "wrist_l")):
+            obs["video." + cam] = [frames[i] for frames in window]
+        for arm in self.arms:
+            prefix = "state." + arm.side
+            pos, rotation = arm.pose()
+            # The general EEF policy consumes TCP poses; the six nominal joint
+            # channels in its transport schema have no cross-robot joint meaning.
+            obs.update({
+                prefix + "_arm": [0.] * 6,
+                prefix + "_eef_xyz": pos.tolist(),
+                prefix + "_eef_rot6": rotation[:, :2].T.ravel().tolist(),
+                prefix + "_grip": [arm.opening()],
+                prefix + "_gripper": [arm.opening()],
+            })
+        return obs
+
+    @staticmethod
+    def decode(actions):
+        return list(zip(targets(actions, "right"), targets(actions, "left"), strict=True))
+
+    def move(self, right, left):
+        for arm, (xyz, rotation, opening) in zip(self.arms, (right, left)):
+            arm.set_pose(xyz, rotation)
+            arm.set_opening(opening)
+        rate = 1 / (30 * self.scene.model.opt.timestep)
+        steps = round((self.ticks + 1) * rate) - round(self.ticks * rate)
+        mujoco.mj_step(self.scene.model, self.scene.data, nstep=steps)

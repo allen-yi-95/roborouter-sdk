@@ -18,12 +18,12 @@ SIZE = (320, 176)
 CHECKPOINT = "dreamlabs/dream-1-beta"
 
 
-def targets(actions):
-    """Validate the entire right-hand trajectory before advancing physics."""
+def targets(actions, side="right"):
+    """Validate the entire arm trajectory before advancing physics."""
     parts = actions["per_key"]
-    xyz = rows(parts["action.right_eef_xyz"], 3)
-    axes = np.asarray(rows(parts["action.right_eef_rot6"], 6))
-    opening = parts.get("action.right_grip", parts.get("action.right_gripper"))
+    xyz = rows(parts[f"action.{side}_eef_xyz"], 3)
+    axes = np.asarray(rows(parts[f"action.{side}_eef_rot6"], 6))
+    opening = parts.get(f"action.{side}_grip", parts.get(f"action.{side}_gripper"))
     if isinstance(opening, list) and opening and not isinstance(opening[0], list):
         opening = [[v] for v in opening]
     # Dream predicts continuous targets. Saturate finite openings at the
@@ -42,7 +42,7 @@ def targets(actions):
     return list(zip(xyz, rotations, opening, strict=True))
 
 
-class DreamSO101:
+class DreamEEFSession:
     def __init__(self, scene, key):
         self.scene = scene
         self.http = httpx.Client(
@@ -57,6 +57,62 @@ class DreamSO101:
         self.session_id = None
         self.window = deque(maxlen=9)
         self.ticks = 0
+    def turn(self, prompt):
+        window = self.window.copy()
+        window.append(self.camera_pair())
+        reply = post(
+            self.http,
+            "get_action",
+            {
+                "checkpoint": CHECKPOINT,
+                "session_id": self.session_id,
+                "reset": False,
+                "observation": self.observation(prompt, window),
+            },
+        )
+        status = reply.get("status", {}).get("code", "")
+        if status not in ("DA-0000", "DA-0001"):
+            raise ProviderError(
+                502,
+                status if re.fullmatch(r"DA-\d{4}", str(status)) else "dream_rejected",
+            )
+        sid = reply.get("session_id")
+        if not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
+            raise ValueError("Missing Dream session")
+        self.session_id = sid
+        trajectory = self.decode(reply["actions"])
+        self.window = window
+        frames = []
+        for i, row in enumerate(trajectory):
+            self.move(*row)
+            self.ticks += 1
+            if self.ticks % 6 == 0 and i + 1 < len(trajectory):
+                self.window.append(self.camera_pair())
+            if self.ticks % 3 == 0 or i + 1 == len(trajectory):
+                frames.append(self.scene.image(self.scene.camera, (640, 360)))
+                if self.scene.on_frame:
+                    self.scene.on_frame()
+        return frames
+
+    def close(self):
+        try:
+            if self.session_id:
+                post(
+                    self.http,
+                    "end_session",
+                    {"checkpoint": CHECKPOINT, "session_id": self.session_id},
+                )
+        except (ProviderError, ValueError):
+            pass
+        finally:
+            self.http.close()
+
+
+class DreamSO101(DreamEEFSession):
+    decode = staticmethod(targets)
+
+    def __init__(self, scene, key):
+        super().__init__(scene, key)
         self.blank = jpeg(np.zeros((176, 320, 3), dtype=np.uint8), SIZE).split(",", 1)[
             1
         ]
@@ -97,43 +153,6 @@ class DreamSO101:
             "video.wrist_l": [self.blank] * len(window),
         }
 
-    def turn(self, prompt):
-        window = self.window.copy()
-        window.append(self.camera_pair())
-        reply = post(
-            self.http,
-            "get_action",
-            {
-                "checkpoint": CHECKPOINT,
-                "session_id": self.session_id,
-                "reset": False,
-                "observation": self.observation(prompt, window),
-            },
-        )
-        status = reply.get("status", {}).get("code", "")
-        if status not in ("DA-0000", "DA-0001"):
-            raise ProviderError(
-                502,
-                status if re.fullmatch(r"DA-\d{4}", str(status)) else "dream_rejected",
-            )
-        sid = reply.get("session_id")
-        if not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
-            raise ValueError("Missing Dream session")
-        self.session_id = sid
-        trajectory = targets(reply["actions"])
-        self.window = window
-        frames = []
-        for i, (pos, rot, opening) in enumerate(trajectory):
-            self.move(pos, rot, opening)
-            self.ticks += 1
-            if self.ticks % 6 == 0 and i + 1 < len(trajectory):
-                self.window.append(self.camera_pair())
-            if self.ticks % 3 == 0 or i + 1 == len(trajectory):
-                frames.append(self.scene.image(self.scene.camera, (640, 360)))
-                if self.scene.on_frame:
-                    self.scene.on_frame()
-        return frames
-
     def move(self, position, rotation, opening):
         m, d = self.scene.model, self.scene.data
         tool = d.site("dream_tcp")
@@ -157,16 +176,3 @@ class DreamSO101:
         dt = m.opt.timestep
         steps = round((self.ticks + 1) / (30 * dt)) - round(self.ticks / (30 * dt))
         mujoco.mj_step(m, d, nstep=steps)
-
-    def close(self):
-        try:
-            if self.session_id:
-                post(
-                    self.http,
-                    "end_session",
-                    {"checkpoint": CHECKPOINT, "session_id": self.session_id},
-                )
-        except (ProviderError, ValueError):
-            pass
-        finally:
-            self.http.close()

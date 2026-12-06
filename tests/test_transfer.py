@@ -5,6 +5,7 @@ import numpy as np
 
 from roborouter.contracts import validate
 from roborouter.playground.studio import Studio
+from roborouter.playground.arm_scene import CHAINS
 from roborouter.sdk import Prediction
 from roborouter.contracts import MODELS
 
@@ -15,7 +16,7 @@ class TransferTests(unittest.TestCase):
         self.addCleanup(self.s.close)
 
     def test_poke_uses_real_wrist_state_and_acknowledges_on_all_trial_arms(self):
-        for hardware in ("so101", "yam", "fr3"):
+        for hardware in ("so101", "yam", "fr3", *CHAINS):
             with self.subTest(hardware=hardware), patch(
                 "roborouter.playground.transfer.PokeSession"
             ) as provider:
@@ -50,9 +51,9 @@ class TransferTests(unittest.TestCase):
                 session.__exit__.assert_called_once()
 
     def test_joint_and_cartesian_transfer_contracts(self):
-        for hw in ("ur5e", "so101", "yam", "fr3"):
+        for hw in ("ur5e", "so101", "yam", "fr3", *CHAINS):
             for model in ("dream-1", "dm05", "wall-oss-1.0"):
-                if model == "dream-1" and hw in ("so101", "yam"):
+                if model == "dream-1" and hw in ("so101", "yam", *CHAINS):
                     continue
                 with self.subTest(hardware=hw, model=model), patch(
                     "roborouter.playground.transfer.RoboRouter"
@@ -73,3 +74,33 @@ class TransferTests(unittest.TestCase):
                     self.assertTrue(np.isfinite(arm.d.qpos).all())
                     self.assertTrue(np.all(arm.d.ctrl[arm.act] >= arm.limits[:, 0]))
                     self.assertTrue(np.all(arm.d.ctrl[arm.act] <= arm.limits[:, 1]))
+
+    def test_dream_eef_on_each_simplified_arm_pair(self):
+        for hw in CHAINS:
+            with self.subTest(hw=hw), patch("roborouter.playground.dream_so101.post") as post:
+                self.s.reset(hw, 0)
+
+                def predict(client, path, body):
+                    if path == "end_session":
+                        return {}
+                    obs = body["observation"]
+                    self.assertEqual(obs["embodiment"], "other_embodiment")
+                    parts = {}
+                    for side in ("right", "left"):
+                        prefix = f"state.{side}_"
+                        xyz = obs[prefix + "eef_xyz"].copy()
+                        xyz[2] += .012
+                        for name, target in (("eef_xyz", xyz), ("eef_rot6", obs[prefix + "eef_rot6"]), ("grip", [.2])):
+                            parts[f"action.{side}_{name}"] = [target] * 5
+                    self.assertTrue(obs["video.wrist_l"] != obs["video.wrist_r"], "Each wrist should see its own tabletop view")
+                    # Source arm ranges are in radians.
+                    self.assertGreater(np.ptp(self.s.scene.model.joint("right_joint1").range), 1.0)
+                    return {"session_id": "test", "status": {"code": "DA-0000"}, "actions": {"per_key": parts}}
+
+                post.side_effect = predict
+                self.s.step("dream-1", "Lift both hands", "test")
+                self.assertEqual(self.s.turn, 1)
+                self.assertTrue(self.s.frames)
+                for side in ("right", "left"):
+                    self.assertAlmostEqual(self.s.scene.data.actuator(side+"_left_finger").ctrl[0], .008)
+                self.s.stop()
